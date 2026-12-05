@@ -7,10 +7,9 @@
 # td_mesh, which speaks td_scene's primitive vocabulary and emits export_mesh's
 # exact file contract (see the header of td_mesh.py).
 #
-# WHY THIS IS NOT AN IMPORT, AND THE ONE FACT THAT SETTLES IT. `glb/
-# fractal-slime.glb` exists beside the other six imports and is NOT the source
-# of this body. Measured before anything was written: 253 500 vertices,
-# 84 500 triangles, ONE primitive, ZERO materials, and every vertex exactly
+# WHY THIS IS NOT AN IMPORT, AND THE ONE FACT THAT SETTLES IT. The archived
+# concept export measured 253 500 vertices, 84 500 triangles, ONE primitive,
+# ZERO materials, and every vertex exactly
 # 1.000000 units from the origin -- min radius 0.9999999594, max 1.0000000430.
 # It is a unit SPHERE. Whatever displaced it into a slime lived in the
 # authoring tool's shader graph and did not survive the export, and there is no

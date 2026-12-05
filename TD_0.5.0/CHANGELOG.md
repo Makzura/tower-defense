@@ -13,6 +13,15 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-05 — Removed unused 3D model files.**
+
+Archived 55 generated Blender previews and two unused GLB exports in Git
+history so they cannot be mistaken for the current model inputs. Kept the
+28 referenced GLB sources and the 135 model scripts loaded by the game pages.
+The nine Rifleman bodies are base, T1, T2, A3–A5 and B3–B5. The 27 legal
+upgrade combinations share these nine bodies. Crosspaths reuse the primary
+body. The two recruit meshes belong to a separate unit render path.
+
 **2026-09-01 — An upgrade's row is the change, not both sides of it.**
 
 Owner: in a module's upgrade rows don't show what it changes FROM, only how

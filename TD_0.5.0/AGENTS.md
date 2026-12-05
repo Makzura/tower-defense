@@ -721,7 +721,8 @@ tools/blender/tower_siphon.py the Siphon's five bodies (base/a3/a5/b3/b5), also
                      forbids it by name and the other two are a martyr and a
                      gangster. Seven tiers share five bodies
 tools/blender/make_preview.py regenerates review sheets and inspectable .blend
-                     files under tools/blender/preview/
+                     files under tools/blender/preview/ (generated locally,
+                     ignored by Git)
 tools/blender/WARBRINGER_CONCEPT.md the design the Warbringer will be built
                      from, plus the shortlist of the next five enemies
 tools/blender/HOUSE-STANDARD.md what a model must be AT THE SIZE THIS GAME
@@ -9947,15 +9948,9 @@ not break the game; what it does touch is every `--name` line in
 `glb_to_model.py`'s header and the "Source of truth is X.glb" line each
 generated model carries, and both were retargeted with it.
 
-**THE TWO FILES IN `glb/` THAT ARE STILL NOT NAMED FOR AN ENEMY ARE NOT
-OVERSIGHTS.** `fractal-slime.glb` is the unit sphere described below and is not
-the Fractal Slime's source, so naming it `fractal_slime.glb` would assert
-exactly the thing that paragraph exists to deny — and would put a filename one
-`--name` away from the body `enemy_slime.py` builds. `raptor-war-machine.glb`
-(392 parts, a segmented spine) corresponds to no type in the roster and is
-imported by nothing; it is a source waiting for a body, and giving it an
-enemy's name before it has one would be the same mistake in the other
-direction.
+**Keep source files used to rebuild shipped models.** The game loads generated
+model scripts from its HTML entry points. Blender review files are local outputs
+and can be recreated with the preview tool.
 
 **A SOURCE .glb IS NOT ALWAYS Y-UP.** Seven of the nine are, which is the glTF
 convention and was wired into `glb_to_model.py` as a fact until the beacon
@@ -9969,9 +9964,8 @@ FILE is the body measured along", which is 1 for a y-up file and 2 for a z-up
 one.
 
 **A `.glb` IN `glb/` IS NOT EVIDENCE THAT A BODY CAME FROM ONE. MEASURE THE
-FILE.** `glb/fractal-slime.glb` sits in that directory and is not the Fractal
-Slime's source: 253 500 vertices, 84 500 triangles, one primitive, **zero
-materials**, and every vertex 1.000000 units from the origin — it is a unit
+FILE.** The archived Fractal Slime concept export was never the shipped source.
+It had 253 500 vertices, 84 500 triangles, one primitive, **zero materials**, and every vertex 1.000000 units from the origin — it is a unit
 SPHERE, and whatever displaced it into a slime lived in the authoring tool's
 shader graph and did not survive the export. There is no texture path here to
 bring that back (see clause 7's corollary), so importing it would ship the same
@@ -9991,9 +9985,8 @@ both measure against its chest — but it no longer owns a shipped file. **The
 rule this generalises to: a `.glb` import and a Blender target must never name
 the same output.** Whichever one ran last wins, silently. It has a second body
 to protect now: `enemy-fractal_slime.js` is written by
-`tools/blender/enemy_slime.py`, there is a `fractal-slime.glb` a step away in
-`glb/`, and no `--name enemy-fractal_slime` exists anywhere. There must not be
-one.
+`tools/blender/enemy_slime.py`. No importer target named
+`enemy-fractal_slime` exists.
 
 **AND IT HAS BEEN SPRUNG A SECOND TIME, WHICH IS WHY IT IS A RULE AND NOT AN
 ANECDOTE.** `enemy-shieldbearer` went the same way on 2026-08-18: the four-legged
