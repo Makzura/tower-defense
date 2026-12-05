@@ -13,6 +13,15 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-05 — Rebuilt the nine Rifleman bodies and their animation sets.**
+
+Built new meshes from the current tier briefs in live Blender and authored
+118 clips through Asset Forge. The game keeps the same model IDs, tiers
+and clip hooks. Muzzle flashes and recruit flares use the new hand sockets.
+The 2D fallback and separate recruit models keep their existing art.
+The old Blender export target for 3D Rifleman bodies is gone so it cannot
+overwrite the Asset Forge models.
+
 **2026-12-05 — Removed unused 3D model files.**
 
 Archived 55 generated Blender previews and two unused GLB exports in Git

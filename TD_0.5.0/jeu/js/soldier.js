@@ -1435,26 +1435,17 @@ Soldier.prototype.bodyTier = function () {
 // It is under a bullet's own radius; `height` is presentation only and rides on
 // the bullet as `liftUl`, exactly as the Longshot's does.
 //
-// RE-MEASURED 2026-08-29 for the revamped bodies, and off the model rather
-// than off a Blender print this time: every one of the nine carries a
-// `socket_muzzle` empty, and these are its world position at `aim_idle`
-// converted once by 30.58 u.l. per world unit. gl-world's RIFLEMAN_FX_MUZZLE
-// is the same nine measurements, so the flash and the round share a point.
-//
-// The heights all rose by about ten u.l. -- 41 against 31 -- because the new
-// bodies SHOULDER the weapon where the old mesh held it at the chest. Nothing
-// was rescaled; that is where the barrel is now. `height` is presentation only
-// and rides on the bullet as `liftUl`.
+// Neutral muzzle sockets from the Asset Forge models, converted to world units.
 Soldier.MUZZLE_UL = {
-  base: { forward: 29.0, height: 41.0 },
-  t1:   { forward: 29.0, height: 41.0 },
-  t2:   { forward: 32.5, height: 41.1 },
-  a3:   { forward: 33.5, height: 41.2 },
-  a4:   { forward: 34.7, height: 41.2 },
-  a5:   { forward: 34.7, height: 41.2 },
-  b3:   { forward: 29.2, height: 41.0 },
-  b4:   { forward: 29.2, height: 41.0 },
-  b5:   { forward: 29.2, height: 41.0 }
+  base: { forward: 28.3, height: 41.0 },
+  t1: { forward: 28.3, height: 41.0 },
+  t2: { forward: 31.0, height: 41.0 },
+  a3: { forward: 31.0, height: 41.0 },
+  a4: { forward: 32.3, height: 41.0 },
+  a5: { forward: 33.8, height: 41.0 },
+  b3: { forward: 32.9, height: 41.0 },
+  b4: { forward: 32.3, height: 41.0 },
+  b5: { forward: 33.5, height: 41.0 }
 };
 
 Soldier.prototype.muzzle = function () {

@@ -690,14 +690,16 @@ js/gl/blub-systems.js BlubFXSystems: swarm threads (counting them reads the
                      bonus), the weaken sigil that fills with DamageAmp
                      stacks, and death effects
 js/gl/models/*.js   GENERATED geometry, one classic script per model. Do not
-                     hand-edit; re-run tools/blender/export_mesh.py
+                     hand-edit; rebuild with the source importer or Blender exporter
 tools/blender/td_scene.py shared offline camera/light/material/render pipeline;
                      fixed 0.86 ground pivot, parallel-safe scratch frames,
                      paged atlases and 3 px edge audit
 tools/blender/enemy_normal.py, enemy_swarm.py, enemy_brute.py, enemy_hive.py,
-                     tower_sniper.py, tower_rifleman.py and summon_recruit.py
-                     are authoritative model/animation sources, including
-                     shield hardware and world-fixed final-tier foundations
+                     tower_sniper.py and summon_recruit.py are the Blender
+                     sources for these 3D models. tower_rifleman.py builds
+                     the 2D fallback sprites.
+tools/import_rifleman.py compiles Asset Forge rigid exports into the nine
+                     Rifleman scripts with their clips and effect sockets
 tools/blender/export_mesh.py Blender -> js/gl/models/*.js. Groups geometry by
                      animated ancestor, and by `_world_fixed_child` for
                      anything bolted to the map
@@ -8953,17 +8955,11 @@ already carries two one-shots where A3 and C3 carry one. A test pins the names.
 
 ### The Rifleman's nine bodies, and the second family on `bands`
 
-2026-08-29, replacing the five hand-posed meshes with an authored package the
-owner handed over: *"replace old model and animations, do not replace the
-recruits"*. Nine bodies — `base t1 t2 a3 a4 a5 b3 b4 b5` — each carrying its
-whole clip set as named bands, so the Rifleman is the second family after the
-Farm to be driven by `bandNames` rather than by a work cycle.
-
-**WHAT THE TIERS GAINED.** He had five bodies and wore the unbought one until
-his first tier 3; `a4` wore `a3` and `b4` wore `b3`. The package ships nine,
-including the two early bodies (`t1`, `t2`) that stretch never had. Triangles
-FELL — 9 224 to 3 000 on the base, 53k to 38k across the family — because the
-new meshes are built rather than sculpted.
+2026-12-05, rebuilt in live Blender from written tier briefs. The nine 3D
+bodies are base, T1, T2, A3–A5 and B3–B5. They keep the same clip names
+and game hooks. The A branch carries heavier burst gear. The B branch adds
+optics, a radio and a signal capsule. Recruits remain separate models.
+The Asset Forge handoff is documented in its specs/rifleman directory.
 
 **`riflemanGroup` ASKS THE TOWER NOW.** It walked `hasA1..hasB5` itself and
 could only name five bodies; `Soldier.bodyTier()` was already the place that
@@ -8973,14 +8969,9 @@ for the reason that matters: **a path body is never replaced by a crosspath
 purchase** — an A3 who buys B1 and B2 is still `a3`. A test walks all eleven
 routes.
 
-**THE PACKAGE DECLARES ITS OWN AXIS LAW AND IT IS NOT glTF's.** "Forward +X, up
-+Y, his right +Z" — glTF's usual is +Y up with forward on −Z — so the importer
-lands the man facing +Y and his rifle running down the +Y axis in model space
-(measured: the `gun` group spans y −0.031..0.582 against x −0.256..0.337). That
-is corrected by adding `rifleman-` to **`FRONT_PLUS_Y`**, the seam three
-families already use, rather than by rotating geometry at import: the import
-stays faithful to what the package says it is. **`recruit-` does not match**,
-which is what keeps the recruits out of it.
+**Rifleman exports use +Y forward in the game model buffers.** The game
+importer rotates the Blender handoff into that convention, and
+`authoredFrontOffset` turns it to +X for game aiming.
 
 **THE MUZZLE FLASH IS A CONE, AND IT IS SIZED OFF THE WEAPON.** Owner, on the
 first pass: *"work more on each barrel explosion, it's kinda goofy right now,
@@ -9028,12 +9019,11 @@ is the only moment that says which. **Nothing is stored and nothing is spawned**
 the flight is a function of `recruitCooldown` counting down from 45, the same
 arrangement the muzzle flash has with `sinceShot()`.
 
-**THE MUZZLES WERE RE-MEASURED, off `socket_muzzle` at `aim_idle` rather than
-off a Blender print.** `Soldier.MUZZLE_UL` and gl-world's `RIFLEMAN_FX_MUZZLE`
-are the same nine measurements, converted once by 30.58 u.l. per world unit, so
-the round and its flash leave one point. Every height rose about ten u.l. — 41
-against 31 — because these bodies SHOULDER the weapon where the old mesh held it
-at the chest. Nothing was rescaled.
+**Effect sockets follow the pose.** The importer stores a hand group and
+rest-space point for the muzzle and, on B4 and B5, the flare. The shot
+flash samples the current pose. The flare samples its launch pose at
+0.62 seconds so its flight and smoke originate at one point. Simulation
+continues to use the measured neutral muzzle positions.
 
 **WHAT DRIVES THE CLIPS.** `riflemanBandNow` in gl-world, and it stores nothing:
 `sinceShot()` (already derived, already ages to null) picks `fire_single`,
@@ -9043,8 +9033,7 @@ between shots the burst clock decides `aim_idle` against `idle_low_ready` —
 `destroyed` ship in every body and are deliberately NOT played: damage is shown
 by the health bar and a destroyed tower leaves on the frame it dies, so neither
 has a moment to run in. `burst_cycle`, `reload_showcase` and `flare_check` are
-marked `sc` — showcase — in the package's own manifest and belong to its preview
-lab, not the board.
+showcase clips. They are available for preview.
 
 **THE IMPORTER LEARNED ONE THING.** three.js's `GLTFExporter` writes animation
 channels with no `target.node` — the casing and the muzzle flash are animated by

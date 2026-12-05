@@ -4485,7 +4485,7 @@ var World3D = (function () {
             drawChambers(ctx, t);
           } else if (id === "soldier") {
             var rGroup = riflemanGroup(t);
-            drawRiflemanFlash(ctx, t, rGroup);
+            drawRiflemanFlash(ctx, t, rGroup, state.now);
             drawRecruitFlare(ctx, t, rGroup);
           }
         };
@@ -5502,15 +5502,17 @@ var World3D = (function () {
   // Kept as a sign here rather than a rule somewhere, because it is one column
   // of one table.
   //
-  // The bodies all hold the weapon higher than the old ones did -- 1.34 against
-  // 1.01 -- because the revamp shoulders the rifle where the old mesh held it
-  // at the chest. Nothing is scaled: this is where the barrel now is.
+  // Neutral muzzle sockets measured from the Forge exports, in board axes.
   var RIFLEMAN_FX_MUZZLE = {
-    base: [0.949, -0.210, 1.341], t1: [0.949, -0.210, 1.341],
-    t2:   [1.064, -0.210, 1.345], a3: [1.094, -0.210, 1.346],
-    a4:   [1.134, -0.210, 1.348], a5: [1.134, -0.210, 1.348],
-    b3:   [0.954, -0.210, 1.342], b4: [0.954, -0.210, 1.342],
-    b5:   [0.954, -0.210, 1.342]
+    base: [0.925, -0.108, 1.340],
+    t1: [0.925, -0.113, 1.340],
+    t2: [1.015, -0.119, 1.340],
+    a3: [1.015, -0.098, 1.340],
+    a4: [1.055, -0.098, 1.340],
+    a5: [1.105, -0.091, 1.340],
+    b3: [1.075, -0.104, 1.340],
+    b4: [1.055, -0.122, 1.340],
+    b5: [1.095, -0.123, 1.340]
   };
   // The three shot colours, byte triplets so a gradient stop can be built from
   // one of them at any alpha. Identical values to js/skins/draw-pack.js
@@ -6009,6 +6011,26 @@ var World3D = (function () {
     b5: { rgb: "255,58,38", glow: 0.78, size: 1.35 }
   };
 
+  function riflemanSocket(model, name, frame, back) {
+    var socket = model && model.sockets && model.sockets[name];
+    if (!socket) return null;
+    var pose = model.frames[frame];
+    var matrix = null;
+    for (var i = 0; pose && i < model.groups.length; i++) {
+      if (model.groups[i].name !== socket.group) continue;
+      matrix = pose[i];
+      break;
+    }
+    var x = socket.point[0], y = socket.point[1] - (back || 0), z = socket.point[2];
+    // Rifleman models face +Y. Convert the posed point into the board's +X heading.
+    if (!matrix) return [y, -x, z];
+    return [
+      matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13],
+      -(matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]),
+      matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]
+    ];
+  }
+
   function drawRecruitFlare(ctx, tower, group) {
     var spec = FLARE_COLOUR[group];
     if (!spec) return;                       // only B4 and B5 carry the pistol
@@ -6023,16 +6045,27 @@ var World3D = (function () {
     // the star is still bright coming down. Heights are in board pixels, the
     // same unit `project`'s third argument takes.
     var rise = 118 * spec.size;
-    var h = ul(40) + rise * (t / FLARE_LIFE) * 3.1 -
-      rise * Math.pow(t / FLARE_LIFE, 2) * 3.1;
-    if (h < 0) h = 0;
-    // A little forward of him, along the way he is facing, and never far: a
-    // signal is meant to be seen above the position, not delivered somewhere.
-    var reach = ul(26) + ul(30) * (t / FLARE_LIFE);
-    var x = tower.x + Math.cos(tower.aim || 0) * reach;
-    var y = tower.y + Math.sin(tower.aim || 0) * reach;
+    var model = GLModels.get(renderer, "rifleman-" + group);
+    var call = model && model.bandNames ? model.bandNames.indexOf("call_recruits") : -1;
+    var launch = null;
+    if (call >= 0 && model.bands[call]) {
+      var band = model.bands[call];
+      var signalFrame = band[0] + Math.min(band[1] - 1,
+        Math.round(FLARE_SIGNAL / model.bandSeconds[call] * (band[1] - 1)));
+      launch = riflemanSocket(model, "flare_tip", signalFrame);
+    }
+    var origin = anchorWorld(tower, launch || [0.85, 0, 1.31]);
+    var ox = origin.x, oy = origin.y, oz = origin.z;
+    var aim = tower.aim || 0;
+    var dx = Math.cos(aim) * ul(30), dy = Math.sin(aim) * ul(30);
 
-    var head = project(x, y, h);
+    function flarePoint(age) {
+      var phase = age / FLARE_LIFE;
+      var height = oz + rise * 3.1 * phase * (1 - phase);
+      return project(ox + dx * phase, oy + dy * phase, Math.max(0, height));
+    }
+
+    var head = flarePoint(t);
     if (!head) return;
     var px = head.scale;
 
@@ -6052,17 +6085,8 @@ var World3D = (function () {
     for (var i = steps; i >= 1; i--) {
       var bt = t - i * 0.075;
       if (bt < 0) continue;
-      var bh = ul(40) + rise * (bt / FLARE_LIFE) * 3.1 -
-        rise * Math.pow(bt / FLARE_LIFE, 2) * 3.1;
-      if (bh < 0) bh = 0;
-      var br = ul(26) + ul(30) * (bt / FLARE_LIFE);
-      var bp = project(tower.x + Math.cos(tower.aim || 0) * br,
-                       tower.y + Math.sin(tower.aim || 0) * br, bh);
-      var np = (i === 1) ? head : project(
-        tower.x + Math.cos(tower.aim || 0) * (ul(26) + ul(30) * ((bt + 0.075) / FLARE_LIFE)),
-        tower.y + Math.sin(tower.aim || 0) * (ul(26) + ul(30) * ((bt + 0.075) / FLARE_LIFE)),
-        ul(40) + rise * ((bt + 0.075) / FLARE_LIFE) * 3.1 -
-          rise * Math.pow((bt + 0.075) / FLARE_LIFE, 2) * 3.1);
+      var bp = flarePoint(bt);
+      var np = i === 1 ? head : flarePoint(bt + 0.075);
       if (!bp || !np) continue;
       var seg = (1 - i / (steps + 1));
       // Strong enough to read as the path the round flew. At 0.30 it was a
@@ -6088,8 +6112,7 @@ var World3D = (function () {
     // The launch, for the two hundredths it lasts: a hard flash at the pistol
     // so the shot has a source and the raised hand finally means something.
     if (t < 0.09) {
-      var mp = project(tower.x + Math.cos(tower.aim || 0) * ul(14),
-                       tower.y + Math.sin(tower.aim || 0) * ul(14), ul(40));
+      var mp = flarePoint(0);
       if (mp) {
         var mf = 1 - t / 0.09;
         ctx.fillStyle = "rgba(" + spec.rgb + "," + (0.7 * mf).toFixed(3) + ")";
@@ -6138,7 +6161,7 @@ var World3D = (function () {
   // Deliberately brief. A rifle flash is about a hundredth of a second; this
   // runs 0.055 s so it survives a frame at 60 Hz, and heavy weapons hold it a
   // little longer because more powder burns for longer.
-  function drawRiflemanFlash(ctx, tower, group) {
+  function drawRiflemanFlash(ctx, tower, group, now) {
     var age = (typeof tower.sinceShot === "function") ? tower.sinceShot() : null;
     if (age === null) return;
     var scale = RIFLEMAN_FLASH[group] || RIFLEMAN_FLASH.base;
@@ -6146,14 +6169,15 @@ var World3D = (function () {
     if (age > life) return;
     var fade = 1 - age / life;
 
-    var pt = RIFLEMAN_FX_MUZZLE[group] || RIFLEMAN_FX_MUZZLE.base;
+    var model = GLModels.get(renderer, "rifleman-" + group);
+    var frame = model ? riflemanBandNow(model, tower, now).frame : 0;
+    var pt = riflemanSocket(model, "muzzle", frame) ||
+      RIFLEMAN_FX_MUZZLE[group] || RIFLEMAN_FX_MUZZLE.base;
     var p = anchor(tower, pt);
     if (!p) return;
 
-    // Along the barrel, on screen: the muzzle against a point a little behind
-    // it on the same line. Falls back to the aim if the two project on top of
-    // each other, which only happens looking straight down the bore.
-    var behind = [pt[0] - 0.55, pt[1], pt[2]];
+    var behind = riflemanSocket(model, "muzzle", frame, 0.55) ||
+      [pt[0] - 0.55, pt[1], pt[2]];
     var axis = barrelAxis(tower, behind, pt);
     var ax = axis ? axis.x : Math.cos(tower.aim || 0);
     var ay = axis ? axis.y : Math.sin(tower.aim || 0);

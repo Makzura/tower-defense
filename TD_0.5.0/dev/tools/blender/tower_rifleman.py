@@ -1,5 +1,6 @@
 # ---------------------------------------------------------------------------
-# The Rifleman -- tower `soldier`, js/soldier.js. The starting tower.
+# The Rifleman -- tower `soldier`, js/soldier.js. This source builds the 2D fallback.
+# The board uses the 3D assets built by Asset Forge and imported with import_rifleman.py.
 #
 #     blender --background --python tools/blender/tower_rifleman.py
 #     blender --background --python tools/blender/tower_rifleman.py -- --groups=b5

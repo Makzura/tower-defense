@@ -85,6 +85,7 @@ var GLModels = (function () {
       // it -- frame matrices are model-space deltas -- but a RUNTIME pose does:
       // gl-world aims a scanner's eye by rotating its group about this point.
       pivots: data.pivots || null,
+      sockets: data.sockets || null,
       expanded: null,
       gpu: null
     };

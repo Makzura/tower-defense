@@ -322,12 +322,8 @@ class Animation(object):
                 continue
             sampler = anim["samplers"][channel["sampler"]]
             interp = sampler.get("interpolation", "LINEAR")
-            if interp != "LINEAR":
-                raise ValueError(
-                    "sampler interpolation %s is not supported; these files "
-                    "are LINEAR throughout and a CUBICSPLINE sampler stores "
-                    "tangents this reader would silently treat as keys"
-                    % interp)
+            if interp not in ("LINEAR", "STEP"):
+                raise ValueError(f"unsupported sampler interpolation {interp!r}")
             times = [t[0] for t in gltf.accessor(sampler["input"])]
             values = gltf.accessor(sampler["output"])
             node = channel["target"]["node"]
@@ -335,7 +331,7 @@ class Animation(object):
             if path == "weights":
                 raise ValueError("morph target weights are not supported; "
                                  "this format poses rigid groups by a 4x4")
-            self.channels.setdefault(node, {})[path] = (times, values)
+            self.channels.setdefault(node, {})[path] = (times, values, interp)
             if times:
                 self.duration = max(self.duration, times[-1])
 
@@ -377,7 +373,10 @@ class Animation(object):
         entry = driven.get(path)
         if not entry:
             return None
-        times, values = entry
+        times, values, interpolation = entry
+        if interpolation == "STEP":
+            from bisect import bisect_right
+            return list(values[max(0, bisect_right(times, time) - 1)])
         if len(times) == 1:
             return list(values[0])
         # The keys are uniform in every file this reads, but the search is a
@@ -699,6 +698,10 @@ def write_js(model, filename, source):
         "});",
         ""
     ]
+    if model.get("sockets"):
+        prefix = "  frames:"
+        index = next(i for i, line in enumerate(lines) if line.startswith(prefix))
+        lines.insert(index, "  sockets: %s," % json.dumps(model["sockets"]))
     with open(path, "w") as handle:
         handle.write("\n".join(lines))
     return os.path.getsize(path)

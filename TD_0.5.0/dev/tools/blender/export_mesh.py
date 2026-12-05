@@ -2,7 +2,6 @@
 # Blender geometry -> a plain .js file the game can load from file://.
 #
 #     blender --background --python tools/blender/export_mesh.py
-#     blender --background --python tools/blender/export_mesh.py -- --only=rifleman
 #
 # WHY THIS EXISTS AND WHY IT IS NOT A .glb. The game's hard constraint is that
 # it opens by double-clicking index.html, and over file:// the browser blocks
@@ -346,20 +345,7 @@ def write_js(model, filename):
 # were rendered from -- this is a second OUTPUT of the same source, not a
 # second authoring of the same model.
 
-def _build_rifleman(group):
-    import tower_rifleman as r
-
-    def build():
-        td.scene(ortho_scale=r.ORTHO[group], tile_w=64, tile_h=64)
-        root = td.root("rifleman")
-        parts = r.BODIES[group](r.materials(), root)
-        # The SAME work cycle the sprite sheets were rendered from, keyed onto
-        # the same empties. The 3D board plays the animation the 2D board could
-        # only flip between.
-        r.animate_work(parts)
-        return r.WORK_FRAMES
-    return build
-
+# Rifleman bodies use tools/import_rifleman.py. This exporter still builds the recruits.
 
 # Filled in by a builder and read by `main()` immediately after it returns. A
 # module-level handoff rather than a richer return value, because `build()`'s
@@ -528,11 +514,6 @@ TARGETS = [
     ("sniper-b3", "sniper-b3.js", _build_sniper("b3")),
     ("sniper-b4", "sniper-b4.js", _build_sniper("b4")),
     ("sniper-b5", "sniper-b5.js", _build_sniper("b5")),
-    ("rifleman-base", "rifleman-base.js", _build_rifleman("base")),
-    ("rifleman-a3", "rifleman-a3.js", _build_rifleman("a3")),
-    ("rifleman-a5", "rifleman-a5.js", _build_rifleman("a5")),
-    ("rifleman-b3", "rifleman-b3.js", _build_rifleman("b3")),
-    ("rifleman-b5", "rifleman-b5.js", _build_rifleman("b5")),
     ("recruit-b4", "recruit-b4.js", _build_recruit("b4")),
     ("recruit-b5", "recruit-b5.js", _build_recruit("b5")),
     ("enemy-normal", "enemy-normal.js", _build_enemy("enemy_normal")),
