@@ -22,6 +22,10 @@ The 2D fallback and separate recruit models keep their existing art.
 The old Blender export target for 3D Rifleman bodies is gone so it cannot
 overwrite the Asset Forge models.
 
+Rebuilt the shipped buffers from Sol’s final live Blender handoffs. The nine
+geometry budgets now range from 3,304 to 4,132 triangles. The compiler checks
+all 118 clip names and timings before writing the game scripts.
+
 **2026-12-05 — Removed unused 3D model files.**
 
 Archived 55 generated Blender previews and two unused GLB exports in Git

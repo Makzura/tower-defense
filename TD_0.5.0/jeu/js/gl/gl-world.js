@@ -5504,15 +5504,15 @@ var World3D = (function () {
   //
   // Neutral muzzle sockets measured from the Forge exports, in board axes.
   var RIFLEMAN_FX_MUZZLE = {
-    base: [0.925, -0.108, 1.340],
-    t1: [0.925, -0.113, 1.340],
-    t2: [1.015, -0.119, 1.340],
-    a3: [1.015, -0.098, 1.340],
-    a4: [1.055, -0.098, 1.340],
+    base: [0.925, -0.119, 1.340],
+    t1: [0.925, -0.118, 1.340],
+    t2: [1.015, -0.127, 1.340],
+    a3: [1.015, -0.092, 1.340],
+    a4: [1.055, -0.091, 1.340],
     a5: [1.105, -0.091, 1.340],
-    b3: [1.075, -0.104, 1.340],
-    b4: [1.055, -0.122, 1.340],
-    b5: [1.095, -0.123, 1.340]
+    b3: [1.075, -0.105, 1.340],
+    b4: [1.055, -0.117, 1.340],
+    b5: [1.095, -0.118, 1.340]
   };
   // The three shot colours, byte triplets so a gradient stop can be built from
   // one of them at any alpha. Identical values to js/skins/draw-pack.js
