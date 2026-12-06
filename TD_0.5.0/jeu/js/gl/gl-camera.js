@@ -131,6 +131,8 @@ function OrbitCamera(canvas, options) {
   this._view = new Float32Array(16);
   this._proj = new Float32Array(16);
   this._viewProj = new Float32Array(16);
+  this.projectionOffsetX = 0;
+  this.projectionOffsetY = 0;
   // Cache key for viewProjection() -- see the note there. Null until the first
   // build, so the very first call always misses.
   this._vpKey = null;
@@ -805,8 +807,8 @@ OrbitCamera.prototype.update = function (dt) {
 // same matrix.
 //
 // The cache key is everything the result depends on: the eye, the target and
-// the lens. Eight number comparisons against three matrix builds is not a close
-// contest, and it cannot go stale -- `_recomputeBasis()` rewrites `_eye`
+// the lens, including the earthquake offset. Comparing the inputs is cheaper
+// than rebuilding three matrices. `_recomputeBasis()` rewrites `_eye`
 // whenever yaw, pitch or distance change, so a moved camera always misses.
 // THE THREE AXES THE VIEW IS BUILT ON, for anything that needs to rebuild a
 // view ray without inverting a matrix. The sky pass is the caller: it wants a
@@ -822,18 +824,23 @@ OrbitCamera.prototype.basis = function () {
 
 OrbitCamera.prototype.viewProjection = function () {
   var e = this._eye, t = this.target, aspect = this.aspect();
+  var dx = this.projectionOffsetX, dy = this.projectionOffsetY;
   var c = this._vpKey;
   if (c && c[0] === e[0] && c[1] === e[1] && c[2] === e[2] &&
       c[3] === t[0] && c[4] === t[1] && c[5] === t[2] &&
-      c[6] === aspect && c[7] === this.fovY) {
+      c[6] === aspect && c[7] === this.fovY && c[8] === dx && c[9] === dy) {
     return this._viewProj;
   }
-  if (!c) c = this._vpKey = new Float64Array(8);
+  if (!c) c = this._vpKey = new Float64Array(10);
   c[0] = e[0]; c[1] = e[1]; c[2] = e[2];
   c[3] = t[0]; c[4] = t[1]; c[5] = t[2];
   c[6] = aspect; c[7] = this.fovY;
+  c[8] = dx; c[9] = dy;
   GLMath.lookAt(this._view, this._eye, this.target, OrbitCamera.WORLD_UP);
   GLMath.perspective(this._proj, this.fovY, aspect, this.near, this.far);
+  // Clip-space translation proportional to w keeps every depth aligned.
+  this._proj[8] -= dx;
+  this._proj[9] -= dy;
   return GLMath.multiply(this._viewProj, this._proj, this._view);
 };
 

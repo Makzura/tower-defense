@@ -2312,6 +2312,11 @@ var World3D = (function () {
     boardClock = state.now || 0;
     ensureMap(state.map, state.paths);
     camera.update(state.dt || 1 / 60);
+    var shake = typeof Effects !== "undefined" && Effects.quakeOffset && Effects.quakeOffset();
+    // The board and its projected overlays share the lens shift. The HUD
+    // still draws in screen coordinates.
+    camera.projectionOffsetX = shake ? 2 * shake.x / VIEW_WIDTH : 0;
+    camera.projectionOffsetY = shake ? -2 * shake.y / VIEW_HEIGHT : 0;
     // ONE DIFF PASS, once per frame, before anything is drawn: which blubs are
     // still standing and which vanished since the last frame. It is idempotent
     // on `state.now`, so it does not matter that drawOverlays also touches the
@@ -2428,6 +2433,7 @@ var World3D = (function () {
     // Towers, enemies, recruits and bullets. Depth sorting is the GPU's job
     // now -- the 2D pass had to sort back-to-front by y every frame and this
     // does not, which is one of the things 3D simply gives you.
+    var hammerEchoes = [];
     for (i = 0; i < state.towers.length; i++) {
       var t = state.towers[i];
       var model = towerModel(t);
@@ -2596,9 +2602,19 @@ var World3D = (function () {
           // 1 + floor(swing * (frames-1)), which skipped frame 1 entirely and
           // showed the last pose for two thirds of the swing.
           swing = t.swingProgress();
-          frame = swing > 0
-            ? Math.min(m.frames.length - 1, Math.floor(swing * m.frames.length))
-            : 0;
+          if (swing > 0) {
+            frame = Math.min(m.frames.length - 1, Math.floor(swing * m.frames.length));
+          } else if (t.slam > 0.8) {
+            // Damage clears the wind-up. Keep the contact pose for the first
+            // 80 ms of the impact effect so that tick still shows the blow.
+            frame = m.frames.length - 1;
+          }
+        }
+        // The earthquake uses the same keyed drop-collar pose strip as the
+        // stake's regular strike. Give it the presentation clock of the ability.
+        if (m && m.frames.length > 1 && model === "warbringer-b5" && t.hop > 0 &&
+            m.groups.some(function (group) { return group.name === "collar"; })) {
+          frame = Math.min(m.frames.length - 1, Math.floor((1 - t.hop) * m.frames.length));
         }
         // THE WEAPON IS THE CHARGE EFFECT.
         //
@@ -2637,6 +2653,14 @@ var World3D = (function () {
         }
         drawActor(model, t.x + kx, t.y + ky, drawYaw, 1, tz, frame,
           farmAimOverride(m, t));
+        if (swing > 0 && typeof t.hammerEchoProgresses === "function") {
+          var echoes = t.hammerEchoProgresses(swing);
+          for (var echo = 0; echo < echoes.length; echo++) {
+            hammerEchoes.push({ model: model, x: t.x + kx, y: t.y + ky,
+              yaw: drawYaw, z: tz, frame: Math.floor(echoes[echo] * m.frames.length),
+              fade: 0.12 + 0.08 * (echo + 1) });
+          }
+        }
         // Crosspath marks, drawn OVER an unchanged body -- same yaw, same lift,
         // TRANSLATED ONTO THEIR SEAT. Because they are separate models the body
         // underneath is literally the same vertices with or without them, which
@@ -2888,6 +2912,15 @@ var World3D = (function () {
       // and to every later frame's first body.
       if (wantCamo) { renderer.setDepthOnly(false); renderer.setFade(1); }
     }
+    // Blend only the weapon's earlier poses over the opaque bodies.
+    for (var he = 0; he < hammerEchoes.length; he++) {
+      var hammer = hammerEchoes[he];
+      renderer.setFade(hammer.fade);
+      drawActor(hammer.model, hammer.x, hammer.y, hammer.yaw, 1, hammer.z,
+        hammer.frame, null, null, isHaft);
+    }
+    if (hammerEchoes.length) renderer.setFade(1);
+
     // THE WRECKS, drawn last of the bodies. They were the only translucent
     // thing on the board until camo enemies joined them, and a blended draw
     // with depth writes off has to come after everything opaque or it
@@ -3019,11 +3052,16 @@ var World3D = (function () {
     //
     // From A3 there is ley in the hammer head, and the honest moment for it is
     // the swing: dark while he waits, brightening as it comes over, and a hard
-    // flash at contact that decays. `swingProgress()` is derived from the
-    // cooldown and lands at exactly 1 when damage does, so the flash cannot
-    // drift off the hit.
+    // flash at contact that decays. B4's coil flashes on the same impact clock
+    // because the model's exported animation only carries bone keys.
     if (typeof tower.swingProgress === "function") {
-      if (!tower.hasUpgrade || !tower.hasUpgrade("A3")) return 0;
+      if (!tower.hasUpgrade) return 0;
+      var forgeHammer = tower.hasUpgrade("A3");
+      var tuningFork = tower.hasUpgrade("B4") && !tower.hasUpgrade("B5");
+      if (!forgeHammer && !tuningFork) return 0;
+      var flash = (tower.slam - 0.65) / 0.35;
+      if (flash > 0) return 1.9 * flash;
+      if (!forgeHammer) return 0;
       var s = tower.swingProgress();
       if (!(s > 0)) return 0;
       if (s < Smasher.SWING_HOLD_END) {
@@ -3698,10 +3736,9 @@ var World3D = (function () {
     return shardOverrides;
   }
 
-  // `only` is an optional predicate on a group's NAME. Absent, every group is
-  // drawn, which is every caller but one and is bit-identical to before this
-  // argument existed. Present, it is what lets ONE body be drawn in two passes
-  // at two different alphas -- see VEIL_GROUPS and the camo block above.
+  function isHaft(name) { return name === "haft"; }
+
+  // `only` restricts the draw to named groups, for camo veils and hammer echoes.
   function drawActor(model, x, y, yaw, scale, lift, frame, overrides, tilt, only) {
     var m = model ? GLModels.get(renderer, model) : null;
     if (!m) {
@@ -3730,8 +3767,8 @@ var World3D = (function () {
       renderer.bind(m.gpu);
       bound = true;
       GLMath.modelYaw(fixedMat, x, y, lift || 0, 0, size);
-      if (fixed > 0) renderer.drawRange(fixedMat, 0, fixed);
-      if (fixedGroup >= 0) {
+      if (fixed > 0 && (!only || only(m.groups[0].name))) renderer.drawRange(fixedMat, 0, fixed);
+      if (fixedGroup >= 0 && (!only || only("world_fixed"))) {
         renderer.drawRange(fixedMat, m.groups[fixedGroup].first,
           m.groups[fixedGroup].count);
       }
@@ -4104,6 +4141,11 @@ var World3D = (function () {
     if (!enabled) return;
     boardClock = state.now || 0;
     var i;
+    if (typeof Effects !== "undefined" && Effects.drawGround) {
+      ctx.save();
+      Effects.drawGround(ctx, project);
+      ctx.restore();
+    }
 
     // Range, for the tower being asked about -- same rule as 2D: only the one
     // inspected or aiming, never permanent furniture.

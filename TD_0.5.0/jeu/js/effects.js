@@ -228,8 +228,8 @@ var Effects = (function () {
     }
   }
 
-  function beginWorld(ctx) {
-    if (quakeShake <= 0) return;
+  function quakeOffset() {
+    if (quakeShake <= 0) return null;
 
     // Two mismatched frequencies avoid a smooth circular wobble. The envelope
     // falls to zero quickly, so the battlefield snaps back rather than drifts.
@@ -239,10 +239,15 @@ var Effects = (function () {
       Math.sin(elapsed * 157) * 3) * power;
     var y = (Math.cos(elapsed * 73) * QUAKE_SHAKE_PX * 0.7 +
       Math.sin(elapsed * 131) * 3) * power;
-    ctx.translate(x, y);
+    return { x: x, y: y };
   }
 
-  function drawGround(ctx) {
+  function beginWorld(ctx) {
+    var offset = quakeOffset();
+    if (offset) ctx.translate(offset.x, offset.y);
+  }
+
+  function drawGround(ctx, project) {
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
 
@@ -252,9 +257,16 @@ var Effects = (function () {
       var points = crack.points;
 
       ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (var p = 1; p < points.length; p++) {
-        ctx.lineTo(points[p].x, points[p].y);
+      var started = false;
+      for (var p = 0; p < points.length; p++) {
+        var point = project ? project(points[p].x, points[p].y, 1) : points[p];
+        if (!point) {
+          started = false;
+          continue;
+        }
+        if (started) ctx.lineTo(point.x, point.y);
+        else ctx.moveTo(point.x, point.y);
+        started = true;
       }
       ctx.lineWidth = 4;
       ctx.strokeStyle = "rgba(8,9,14," + (0.68 * alpha).toFixed(3) + ")";
@@ -511,6 +523,7 @@ var Effects = (function () {
     },
 
     earthquake: earthquake,
+    quakeOffset: quakeOffset,
     beginWorld: beginWorld,
     aoeImpact: aoeImpact,
 
