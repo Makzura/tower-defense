@@ -482,7 +482,7 @@ def build(gltf, options):
     anim = clips[0]
     nodes = gltf.json["nodes"]
     parent, by_name = node_index_by_chain(gltf)
-    parts = collect(gltf, options.exclude, require_flat_colour=options.require_flat_colour)
+    parts = collect(gltf, options.exclude, require_flat_colour=getattr(options, "require_flat_colour", False))
 
     # WHICH GROUP EACH MESH BELONGS TO: the nearest animated ancestor, itself
     # included. Everything else is the static body.
