@@ -1103,7 +1103,7 @@ var World3D = (function () {
   }
 
   function warbringerAttackFrame(band, progress) {
-    return band[0] + Math.max(0, Math.min(band[1] - 1, Math.floor(progress * band[1])));
+    return band[0] + Math.max(0, Math.min(band[1] - 1, Math.floor(progress * (band[1] - 1))));
   }
 
   function towerModel(tower) {
@@ -2605,10 +2605,13 @@ var World3D = (function () {
           slamBand = warbringerBand(m, "slam", [0, m.frames.length]);
           frame = warbringerBand(m, "rest", [0, 1])[0];
           swing = t.swingProgress();
-          if (swing > 0) {
+          var recovering = t.recoveryProgress();
+          var recoverBand = warbringerBand(m, "recover", null);
+          if (t.windup > 0) {
             frame = warbringerAttackFrame(slamBand, swing);
-          } else if (t.slam > 0.8) {
-            // Damage clears the wind-up. Hold contact briefly through the impact.
+          } else if (recoverBand && recovering !== null) {
+            frame = warbringerAttackFrame(recoverBand, recovering);
+          } else if (!recoverBand && t.slam > 0.8) {
             frame = slamBand[0] + slamBand[1] - 1;
           }
         }

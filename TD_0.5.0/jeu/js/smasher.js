@@ -64,6 +64,9 @@ function Smasher(x, y, path) {
   // Seconds left before the hammer lands. Non-zero ONLY while a blow is in the
   // air; see the wind-up note in update().
   this.windup = 0;
+  this.windupDuration = 0;
+  this.recovery = 0;
+  this.recoveryDuration = 0;
 
   // Which enemy the wedge turns towards. "first" is the default for every
   // tower type, so a freshly placed board behaves consistently; "nearest" --
@@ -85,11 +88,8 @@ function Smasher(x, y, path) {
   // fading out. Never read by the simulation.
   this.blasts = [];
 
-  // Also purely cosmetic, and for the same reason the blasts are: the swing
-  // animation itself is DERIVED from the cooldown (see swingProgress), but the
-  // AFTERMATH of a slam happens once the cooldown has been reset to full, so
-  // there is nothing left to derive it from. These two are the only frames of
-  // animation state this tower carries, they are written in swing() and decayed
+  // The effects start when swing() lands. Their timers decay independently
+  // of the wind-up and recovery pose clocks; they are decayed
   // in fadeBlasts(), and update() never reads either back.
   //
   //   slam    1 -> 0 over ~0.4 s: the shockwave rolling out through the wedge
@@ -167,26 +167,18 @@ Smasher.BASE_HP = 150;
 // Stable id for the meta catalogue and save data. See js/meta.js.
 Smasher.ID = "smasher";
 
-// The swing animation is cosmetic. It occupies the last SWING_SECONDS of the
-// cooldown and damage lands as it finishes, i.e. exactly when the cooldown
-// ends. Nothing in the simulation reads this -- see swingProgress().
-Smasher.SWING_SECONDS = 0.2;
+// Wind-up budgets, followed by recovery, in seconds. Both fit inside
+// the existing attack interval. Damage still resolves at the end of wind-up.
+Smasher.ATTACK_MOTION = {
+  base: [0.84, 0.40],
+  A3: [0.96, 0.44], A4: [1.04, 0.48], A5: [1.08, 0.50],
+  B3: [0.70, 0.36], B4: [0.78, 0.40], B5: [0.90, 0.42]
+};
 
-// Path A is the deliberate heavy-hammer branch. Give its cosmetic wind-up
-// enough time to show several readable overhead poses without changing the
-// moment damage lands. The base/B animation stays at the original 0.2 s.
-Smasher.PATH_A_SWING_SECONDS = 0.48;
 Smasher.PATH_A_ECHO_COUNT = 3;
 Smasher.PATH_A_CRACK_SECONDS = 1.6;
 
-// The animation window is drawn as three beats: the hammer RISES, HOLDS at the
-// top, then SLAMS down into the impact at progress 1. Written as fractions of
-// swingProgress() rather than as seconds, so both the base/B 0.2 s window and
-// Path A's 0.48 s window share one shape without changing attack timing. At
-// 0.2 s the rise is 0.15 s, the hold 0.03 s and the slam 0.02 s.
-//
-// swingProgress() itself is UNTOUCHED and still lands damage at exactly 1 --
-// these only decide where the head is drawn on the way there.
+// These thresholds still drive the Canvas 2D silhouette and the charge effects.
 Smasher.SWING_RAISE_END = 0.75;
 Smasher.SWING_HOLD_END = 0.90;
 
@@ -757,7 +749,7 @@ Smasher.prototype.sightedIn = function (hits) {
 // tower's life had no animation at all because its cooldown started at zero.
 Smasher.prototype.swingProgress = function () {
   if (!(this.windup > 0)) return 0;
-  var duration = this.swingSeconds();
+  var duration = this.windupDuration || this.swingSeconds();
   if (!(duration > 0)) return 0;
   return Math.max(0, Math.min(1, 1 - this.windup / duration));
 };
@@ -782,9 +774,14 @@ Smasher.prototype.hammerEchoProgresses = function (swing) {
 Smasher.prototype.update = function (dt, enemies, bullets) {
   this.fadeBlasts(dt);
 
-  // Clamped like the gunner's, so a long wait cannot bank negative cooldown
-  // and then let off a burst.
-  if (this.cooldown > 0) this.cooldown -= dt;
+  // Carry at most this update's leftover time across the cooldown boundary.
+  // Time spent waiting for a visible target never accumulates.
+  var readyTime = 0;
+  if (this.cooldown > 0) {
+    this.cooldown -= dt;
+    readyTime = Math.max(0, -this.cooldown);
+    this.cooldown = Math.max(0, this.cooldown);
+  }
 
   // The earthquake's cooldown runs on the same clock and with the same clamp.
   // Ticked even on a tower that does not have B5, which costs nothing and
@@ -817,17 +814,16 @@ Smasher.prototype.update = function (dt, enemies, bullets) {
   //
   // Now the swing is a real wind-up: sighting starts it, `swingSeconds()` of
   // animation plays, and damage resolves at the END, against the zone AS IT IS
-  // THEN. That is why it also stops hitting only one enemy -- half a second is
-  // long enough for the rest of the group to walk in, which is what an overhead
-  // slam should be waiting for.
+  // THEN, so enemies walking into the impact zone during the wind-up are hit.
   //
   // The RATE is unchanged: the wind-up is taken out of the cooldown that
   // follows, so a full cycle is still `cooldownSeconds`.
   if (this.windup > 0) {
     this.windup -= dt;
     if (this.windup > 0) return 0;
+    this.cooldown = Math.max(0, this.cooldownSeconds - (this.windupDuration || this.swingSeconds()) + this.windup);
     this.windup = 0;
-    this.cooldown = Math.max(0, this.cooldownSeconds - this.swingSeconds());
+    this.windupDuration = 0;
     // Re-gathered, not remembered: the enemies that matter are the ones under
     // the hammer when it lands, not the ones that were there when he started.
     var landed = this.enemiesInZone(enemies);
@@ -845,14 +841,28 @@ Smasher.prototype.update = function (dt, enemies, bullets) {
   var hits = this.enemiesInZone(enemies);
   if (!this.sightedIn(hits)) return 0;
 
-  this.windup = this.swingSeconds();
+  this.windupDuration = this.swingSeconds();
+  this.windup = Math.max(Number.EPSILON, this.windupDuration - readyTime);
   return 0;
 };
 
-// How long the blow takes from the top of the swing to the ground. Path A's is
-// the long one: it is a two-handed overhead slam, not a jab.
+Smasher.prototype.attackMotion = function () {
+  var options = Smasher.ATTACK_MOTION;
+  for (var tier = 5; tier >= 3; tier--) {
+    if (this["hasA" + tier]) return options["A" + tier];
+    if (this["hasB" + tier]) return options["B" + tier];
+  }
+  return options.base;
+};
+
 Smasher.prototype.swingSeconds = function () {
-  return this.hasA1 ? Smasher.PATH_A_SWING_SECONDS : Smasher.SWING_SECONDS;
+  var motion = this.attackMotion();
+  return Math.min(motion[0], this.cooldownSeconds * motion[0] / (motion[0] + motion[1]));
+};
+
+Smasher.prototype.recoveryProgress = function () {
+  if (this.recovery <= 0 || this.recoveryDuration <= 0) return null;
+  return Math.max(0, Math.min(1, 1 - this.recovery / this.recoveryDuration));
 };
 
 Smasher.prototype.swing = function (hits, enemies) {
@@ -863,6 +873,8 @@ Smasher.prototype.swing = function (hits, enemies) {
   // Set here rather than in draw() because this is the one place that knows an
   // impact happened; nothing reads either value back.
   this.slam = 1;
+  this.recoveryDuration = Math.min(this.attackMotion()[1], this.cooldown);
+  this.recovery = this.recoveryDuration;
   if (this.slow) this.weight = 1;
   if (this.hasA1) {
     this.pathAImpact = {
@@ -1082,6 +1094,7 @@ Smasher.prototype.fadeBlasts = function (dt) {
   // The shockwave outruns the eye quickly; the magical weight is supposed to
   // hang around, which is the whole point of it -- a B-path Warbringer should
   // look like it has made the ground heavy, not like it hit something once.
+  if (this.recovery > 0) this.recovery = Math.max(0, this.recovery - dt);
   if (this.slam > 0) this.slam = Math.max(0, this.slam - dt * 2.5);
   if (this.weight > 0) this.weight = Math.max(0, this.weight - dt * 0.7);
   if (this.pathAImpact) {
@@ -1507,6 +1520,11 @@ Smasher.prototype.drawBody = function (ctx, rgb, swing) {
   var half = this.footprintPx / Math.SQRT2;
   var heat = this.forgeHeat();
   var pose = this.swingPose(swing);
+  var returning = this.recoveryProgress();
+  if (swing === 0 && returning !== null) {
+    var lift = Math.sin(Math.PI * returning);
+    pose = { raised: .23 * lift, strike: (1 - returning) * (1 - returning) };
+  }
 
   // THE JUMP. "He jumps and causes a 3 seconds stun" -- so the machine leaves
   // the ground, which top-down means drawing it bigger with a shadow under it.

@@ -2689,10 +2689,10 @@ test("it holds its swing until something is in the zone", function (t) {
   t.ok(s.windup > 0, "the hammer is on its way");
   var dealt = runSwing(s, h);
   t.eq(dealt, 14, "and lands when the swing finishes");
-  // The wind-up is taken out of the cooldown that follows, so the RATE is
-  // unchanged: a full cycle is still cooldownSeconds.
-  t.near(s.cooldown, 3.2 - s.swingSeconds(), 0.001,
-    "the cooldown that follows is short by the swing");
+  var windupSteps = Math.ceil(s.swingSeconds() * 60);
+  t.near(s.cooldown, 3.2 - windupSteps / 60, 0.001,
+    "the remaining cooldown accounts for the time spent winding up");
+  t.eq(s.recoveryProgress(), 0, "the damage step starts recovery at the impact pose");
 });
 
 test("the swing animation is derived from the wind-up, not stored", function (t) {
@@ -2702,9 +2702,10 @@ test("the swing animation is derived from the wind-up, not stored", function (t)
 
   s.windup = 0;    t.eq(s.swingProgress(), 0, "held ready, not mid-swing");
   s.cooldown = 4;  t.eq(s.swingProgress(), 0, "and idle on cooldown too");
-  s.windup = 0.2;  t.eq(s.swingProgress(), 0, "the swing starts at the top");
-  s.windup = 0.1;  t.near(s.swingProgress(), 0.5, 0.001, "halfway down");
-  s.windup = 0.01; t.near(s.swingProgress(), 0.95, 0.001, "almost landed");
+  var duration = s.swingSeconds();
+  s.windup = duration;       t.eq(s.swingProgress(), 0, "the swing starts in the resting pose");
+  s.windup = duration / 2;   t.near(s.swingProgress(), 0.5, 0.001, "halfway through the wind-up");
+  s.windup = duration * .05; t.near(s.swingProgress(), 0.95, 0.001, "almost landed");
 });
 
 test("damage lands when the hammer does, not when the swing starts", function (t) {
@@ -9639,15 +9640,13 @@ test("path A shows a multi-frame hammer slam and leaves cracks in its AOE", func
   h.run("cash = 100000");
   var s = placeSmasherBeside(h, SMASH_AT);
 
-  // The swing is driven by the WIND-UP now, not by the cooldown that follows
-  // it -- see swingProgress(). 0.24 s left of a 0.48 s path-A swing is halfway
-  // down; the same figure against the base 0.2 s swing is already over.
-  s.windup = 0.24;
-  t.eq(s.swingProgress(), 0, "the base hammer still uses its short 0.2 s wind-up");
-
-  h.run("buyUpgrade(towers[0], 'A1')");
-  s.windup = 0.24;
-  t.near(s.swingProgress(), 0.5, 0.001, "path A stretches the readable wind-up");
+  var baseWindup = s.swingSeconds();
+  ["A1", "A2", "A3"].forEach(function (id) {
+    h.run("buyUpgrade(towers[0], '" + id + "')");
+  });
+  t.ok(s.swingSeconds() > baseWindup, "the A3 model has a longer wind-up than the base model");
+  s.windup = s.swingSeconds() / 2;
+  t.near(s.swingProgress(), 0.5, 0.001, "path A is halfway through the wind-up");
   t.eq(s.hammerEchoProgresses(s.swingProgress()).length, 3,
     "three earlier overhead hammer frames trail the live head");
 
