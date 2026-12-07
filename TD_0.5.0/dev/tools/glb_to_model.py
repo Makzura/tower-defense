@@ -228,8 +228,14 @@ class Gltf(object):
         start = view.get("byteOffset", 0) + a.get("byteOffset", 0)
         stride = view.get("byteStride") or size * count
         layout = "<" + fmt * count
-        return [struct.unpack_from(layout, self.bin, start + i * stride)
-                for i in range(a["count"])]
+        values = [struct.unpack_from(layout, self.bin, start + i * stride)
+                  for i in range(a["count"])]
+        if a.get("normalized"):
+            signed = fmt in ("b", "h")
+            maximum = (1 << (size * 8 - signed)) - 1
+            floor = -1.0 if signed else 0.0
+            values = [tuple(max(floor, v / maximum) for v in row) for row in values]
+        return values
 
 
 # --- small matrix helpers ---------------------------------------------------
@@ -479,7 +485,7 @@ def triangle_normal(tri):
 
 # --- reading the scene ------------------------------------------------------
 
-def collect(gltf, exclude=()):
+def collect(gltf, exclude=(), *, require_flat_colour=False):
     """Every mesh node as (node name, ancestor names, [(3 points, material)]).
 
     Points come out in the file's own space and units; the caller decides what
@@ -500,6 +506,36 @@ def collect(gltf, exclude=()):
 
     parts = []
     dropped = []
+    materials = gltf.json.setdefault("materials", [])
+    source_count = len(materials)
+    unpainted = None
+    painted = {}
+
+    def material_for(index, colours, corners, name):
+        nonlocal unpainted
+        if index is None:
+            if unpainted is None:
+                unpainted = len(materials)
+                materials.append({"pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1]}})
+            index = unpainted
+        elif not 0 <= index < source_count:
+            raise ValueError(f"{name} references an invalid material")
+        base = materials[index]
+        pbr = base.get("pbrMetallicRoughness", {})
+        if require_flat_colour and "baseColorTexture" in pbr:
+            raise ValueError(f"{name}: bake the base colour texture to COLOR_0 before game export")
+        if colours is None:
+            return index
+        rgba = pbr.get("baseColorFactor", [1, 1, 1, 1])
+        # COLOR_0 is linear and multiplies the material factor in glTF.
+        # The game stores one flat colour per triangle, so average its corners.
+        rgb = tuple(round(rgba[c] * sum(colours[i][c] for i in corners) / 3, 5)
+                    for c in range(3))
+        key = (index, rgb)
+        if key not in painted:
+            painted[key] = len(materials)
+            materials.append({**base, "pbrMetallicRoughness": {**pbr, "baseColorFactor": [*rgb, rgba[3]]}})
+        return painted[key]
 
     def walk(index, world, chain):
         node = nodes[index]
@@ -521,10 +557,12 @@ def collect(gltf, exclude=()):
                     idx = [i[0] for i in gltf.accessor(prim["indices"])]
                 else:
                     idx = list(range(len(pos)))
-                material = prim.get("material", 0)
+                attr = prim["attributes"].get("COLOR_0")
+                colours = gltf.accessor(attr) if attr is not None else None
                 for i in range(0, len(idx) - 2, 3):
-                    tris.append(([pos[idx[i]], pos[idx[i + 1]],
-                                  pos[idx[i + 2]]], material))
+                    corners = idx[i:i + 3]
+                    material = material_for(prim.get("material"), colours, corners, name)
+                    tris.append(([pos[index] for index in corners], material))
             parts.append({"name": name, "chain": chain, "triangles": tris})
         for child in node.get("children", []):
             walk(child, here, chain + [name])

@@ -482,7 +482,7 @@ def build(gltf, options):
     anim = clips[0]
     nodes = gltf.json["nodes"]
     parent, by_name = node_index_by_chain(gltf)
-    parts = collect(gltf, options.exclude)
+    parts = collect(gltf, options.exclude, require_flat_colour=options.require_flat_colour)
 
     # WHICH GROUP EACH MESH BELONGS TO: the nearest animated ancestor, itself
     # included. Everything else is the static body.
@@ -762,6 +762,8 @@ def main():
                     help="write a contact sheet PNG and stop")
     ap.add_argument("--actor-scale", type=float,
                     help="uniform game scale relative to the imported model")
+    ap.add_argument("--require-flat-colour", action="store_true",
+                    help="reject base colour textures that have not been baked to vertex colours")
     ap.add_argument("--stats", action="store_true")
     options = ap.parse_args()
     options.tint = {}
