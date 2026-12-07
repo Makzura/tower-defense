@@ -1098,8 +1098,8 @@ var World3D = (function () {
   }
 
   function towerModelScale(model, tower) {
-    return model && model.footprintRadius && tower.footprintPx
-      ? 0.99 * tower.footprintPx / (model.footprintRadius * model.unitsToPx)
+    return model && model.restStance && tower.footprintPx
+      ? tower.footprintPx / (model.restStance[2] * model.unitsToPx)
       : 1;
   }
 
@@ -2663,6 +2663,14 @@ var World3D = (function () {
         // Rigid models can have a bind-pose origin below their resting boots.
         // Anchor the authored rest pose to the board for every attack frame.
         tz -= m.restGround * m.unitsToPx * actorScale;
+        // Keep the resting boot circle centred over the placement circle as the smith turns.
+        if (m.restStance) {
+          var size = m.unitsToPx * actorScale;
+          var stanceX = m.restStance[0], stanceY = m.restStance[1];
+          var aimCos = Math.cos(drawYaw), aimSin = Math.sin(drawYaw);
+          kx -= size * (aimCos * stanceX - aimSin * stanceY);
+          ky -= size * (aimSin * stanceX + aimCos * stanceY);
+        }
         drawActor(model, t.x + kx, t.y + ky, drawYaw, actorScale, tz, frame,
           farmAimOverride(m, t));
         if (slamBand && swing > 0 && typeof t.hammerEchoProgresses === "function") {

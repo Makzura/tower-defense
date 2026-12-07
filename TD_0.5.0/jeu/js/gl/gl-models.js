@@ -28,39 +28,33 @@ var GLModels = (function () {
     return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   }
 
-  function warbringerBounds(data) {
-    var radiusSquared = 0;
+  function warbringerRestGround(data) {
     var ground = Infinity;
     var restBand = data.bandNames ? data.bandNames.indexOf("rest") : -1;
     var rest = restBand >= 0 ? data.bands[restBand][0] : 0;
-    data.frames.forEach(function (pose, frame) {
-      data.groups.forEach(function (group, index) {
-        var transform = group.name === "world_fixed" ? null : pose[index];
-        for (var i = 3 * group.first; i < 3 * (group.first + group.count); i += 3) {
-          var x = data.positions[i], y = data.positions[i + 1], z = data.positions[i + 2];
-          if (transform) {
-            var posedX = transform[0] * x + transform[4] * y + transform[8] * z + transform[12];
-            var posedY = transform[1] * x + transform[5] * y + transform[9] * z + transform[13];
-            z = transform[2] * x + transform[6] * y + transform[10] * z + transform[14];
-            x = posedX;
-            y = posedY;
-          }
-          radiusSquared = Math.max(radiusSquared, x * x + y * y);
-          if (frame === rest) ground = Math.min(ground, z);
+    var pose = data.frames[rest];
+    if (!pose) return 0;
+    data.groups.forEach(function (group, index) {
+      var transform = group.name === "world_fixed" ? null : pose[index];
+      for (var i = 3 * group.first; i < 3 * (group.first + group.count); i += 3) {
+        var z = data.positions[i + 2];
+        if (transform) {
+          z = transform[2] * data.positions[i] + transform[6] * data.positions[i + 1]
+            + transform[10] * z + transform[14];
         }
-      });
+        ground = Math.min(ground, z);
+      }
     });
-    return { radius: Math.sqrt(radiusSquared), ground: isFinite(ground) ? ground : 0 };
+    return isFinite(ground) ? ground : 0;
   }
 
   function register(name, data) {
-    var fit = /^warbringer-/.test(name) && data.frames ? warbringerBounds(data) : null;
     models[name] = {
       name: name,
       raw: data,
       unitsToPx: data.unitsToPx || 1,
-      footprintRadius: fit ? fit.radius : 0,
-      restGround: fit ? fit.ground : 0,
+      restStance: data.restStance || null,
+      restGround: /^warbringer-/.test(name) && data.frames ? warbringerRestGround(data) : 0,
       triangles: data.triangles || 0,
       // RIGID-GROUP ANIMATION. Geometry is stored once, in the local space of
       // whichever animated empty carries it; a frame is one 4x4 per group.
