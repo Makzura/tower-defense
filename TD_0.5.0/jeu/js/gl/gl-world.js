@@ -1097,12 +1097,6 @@ var World3D = (function () {
     return (model && FRONT_PLUS_Y.test(model)) ? -Math.PI / 2 : 0;
   }
 
-  function towerModelScale(model, tower) {
-    return model && model.restStance && tower.footprintPx
-      ? tower.footprintPx / (model.restStance[2] * model.unitsToPx)
-      : 1;
-  }
-
   function warbringerBand(model, name, fallback) {
     var index = model.bandNames ? model.bandNames.indexOf(name) : -1;
     return index >= 0 && model.bands ? model.bands[index] : fallback;
@@ -2659,18 +2653,10 @@ var World3D = (function () {
             }
           }
         }
-        var actorScale = towerModelScale(m, t);
+        var actorScale = m.actorScale;
         // Rigid models can have a bind-pose origin below their resting boots.
         // Anchor the authored rest pose to the board for every attack frame.
         tz -= m.restGround * m.unitsToPx * actorScale;
-        // Keep the resting boot circle centred over the placement circle as the smith turns.
-        if (m.restStance) {
-          var size = m.unitsToPx * actorScale;
-          var stanceX = m.restStance[0], stanceY = m.restStance[1];
-          var aimCos = Math.cos(drawYaw), aimSin = Math.sin(drawYaw);
-          kx -= size * (aimCos * stanceX - aimSin * stanceY);
-          ky -= size * (aimSin * stanceX + aimCos * stanceY);
-        }
         drawActor(model, t.x + kx, t.y + ky, drawYaw, actorScale, tz, frame,
           farmAimOverride(m, t));
         if (slamBand && swing > 0 && typeof t.hammerEchoProgresses === "function") {
@@ -6584,7 +6570,7 @@ var World3D = (function () {
   function towerCrown(t) {
     var model = towerModel(t);
     var mesh = model ? GLModels.get(renderer, model) : null;
-    return crownOf(t, model, t.footprintPx, towerModelScale(mesh, t));
+    return crownOf(t, model, t.footprintPx, mesh ? mesh.actorScale : 1);
   }
 
   function enemyCrown(e) {
@@ -6617,7 +6603,7 @@ var World3D = (function () {
   function towerTop(t) {
     var model = towerModel(t);
     var mesh = model ? GLModels.get(renderer, model) : null;
-    return bodyTopOf(t, model, t.footprintPx, towerModelScale(mesh, t));
+    return bodyTopOf(t, model, t.footprintPx, mesh ? mesh.actorScale : 1);
   }
 
   // DELIBERATELY NOT LIFTED, unlike enemyCrown above, and this is a known seam

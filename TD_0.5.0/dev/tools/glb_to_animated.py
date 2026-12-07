@@ -701,9 +701,9 @@ def write_js(model, filename, source):
         "});",
         ""
     ]
-    if model.get("restStance") is not None:
+    if model.get("actorScale") is not None:
         index = next(i for i, line in enumerate(lines) if line.startswith("  triangles:"))
-        lines.insert(index, "  restStance: %s," % json.dumps(model["restStance"]))
+        lines.insert(index, "  actorScale: %s," % json.dumps(model["actorScale"]))
     if model.get("sockets"):
         prefix = "  frames:"
         index = next(i for i, line in enumerate(lines) if line.startswith(prefix))
@@ -760,8 +760,8 @@ def main():
     ap.add_argument("--emit-cap", type=float, default=None)
     ap.add_argument("--preview", default=None,
                     help="write a contact sheet PNG and stop")
-    ap.add_argument("--rest-stance", type=float, nargs=3, metavar=("X", "Y", "RADIUS"),
-                    help="resting boot circle in game model coordinates")
+    ap.add_argument("--actor-scale", type=float,
+                    help="uniform game scale relative to the imported model")
     ap.add_argument("--stats", action="store_true")
     options = ap.parse_args()
     options.tint = {}
@@ -771,7 +771,7 @@ def main():
 
     gltf = Gltf(options.source)
     model = build(gltf, options)
-    model["restStance"] = options.rest_stance
+    model["actorScale"] = options.actor_scale
 
     if options.preview:
         preview(model, options.preview)

@@ -8,7 +8,7 @@
 // GLModels.register expands them.
 GLModels.register("warbringer-b4", {
   unitsToPx: 31.8032,
-  restStance: [0.057328224182128906, 0.0013706982135772705, 0.31488078517187834],
+  actorScale: 1.1973775960068826,
   triangles: 3988,
   loopSeconds: 0,
   bands: [[0, 1], [1, 9]],
