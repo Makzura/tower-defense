@@ -1097,6 +1097,21 @@ var World3D = (function () {
     return (model && FRONT_PLUS_Y.test(model)) ? -Math.PI / 2 : 0;
   }
 
+  function towerModelScale(model, tower) {
+    return model && model.footprintRadius && tower.footprintPx
+      ? 0.99 * tower.footprintPx / (model.footprintRadius * model.unitsToPx)
+      : 1;
+  }
+
+  function warbringerBand(model, name, fallback) {
+    var index = model.bandNames ? model.bandNames.indexOf(name) : -1;
+    return index >= 0 && model.bands ? model.bands[index] : fallback;
+  }
+
+  function warbringerAttackFrame(band, progress) {
+    return band[0] + Math.max(0, Math.min(band[1] - 1, Math.floor(progress * band[1])));
+  }
+
   function towerModel(tower) {
     if (!tower) return null;
     if (tower.isSummon) {
@@ -2590,31 +2605,24 @@ var World3D = (function () {
             /^rifleman-/.test(model)) {
           frame = riflemanBandNow(m, t, state.now).frame;
         }
-        // THE FORGE-SLAM. The Warbringer has no gearPhase -- it holds its
-        // swing until something walks into the zone -- so its frames come from
-        // `swingProgress()`, which is already the cosmetic window the 2D pack
-        // used and already lands its last frame exactly when damage does.
         var swing = 0;
-        if (m && m.frames.length > 1 &&
-            typeof t.swingProgress === "function") {
-          // 0 is the HELD pose and 1..n-1 are the blow, so the window maps
-          // across the whole strip: floor(swing * frames), not
-          // 1 + floor(swing * (frames-1)), which skipped frame 1 entirely and
-          // showed the last pose for two thirds of the swing.
+        var slamBand = null;
+        if (m && m.frames.length > 1 && typeof t.swingProgress === "function") {
+          slamBand = warbringerBand(m, "slam", [0, m.frames.length]);
+          frame = warbringerBand(m, "rest", [0, 1])[0];
           swing = t.swingProgress();
           if (swing > 0) {
-            frame = Math.min(m.frames.length - 1, Math.floor(swing * m.frames.length));
+            frame = warbringerAttackFrame(slamBand, swing);
           } else if (t.slam > 0.8) {
-            // Damage clears the wind-up. Keep the contact pose for the first
-            // 80 ms of the impact effect so that tick still shows the blow.
-            frame = m.frames.length - 1;
+            // Damage clears the wind-up. Hold contact briefly through the impact.
+            frame = slamBand[0] + slamBand[1] - 1;
           }
         }
         // The earthquake uses the same keyed drop-collar pose strip as the
-        // stake's regular strike. Give it the presentation clock of the ability.
-        if (m && m.frames.length > 1 && model === "warbringer-b5" && t.hop > 0 &&
+        // stake's regular strike, driven by the ability clock.
+        if (slamBand && model === "warbringer-b5" && t.hop > 0 &&
             m.groups.some(function (group) { return group.name === "collar"; })) {
-          frame = Math.min(m.frames.length - 1, Math.floor((1 - t.hop) * m.frames.length));
+          frame = warbringerAttackFrame(slamBand, 1 - t.hop);
         }
         // THE WEAPON IS THE CHARGE EFFECT.
         //
@@ -2651,13 +2659,17 @@ var World3D = (function () {
             }
           }
         }
-        drawActor(model, t.x + kx, t.y + ky, drawYaw, 1, tz, frame,
+        var actorScale = towerModelScale(m, t);
+        // Rigid models can have a bind-pose origin below their resting boots.
+        // Anchor the authored rest pose to the board for every attack frame.
+        tz -= m.restGround * m.unitsToPx * actorScale;
+        drawActor(model, t.x + kx, t.y + ky, drawYaw, actorScale, tz, frame,
           farmAimOverride(m, t));
-        if (swing > 0 && typeof t.hammerEchoProgresses === "function") {
+        if (slamBand && swing > 0 && typeof t.hammerEchoProgresses === "function") {
           var echoes = t.hammerEchoProgresses(swing);
           for (var echo = 0; echo < echoes.length; echo++) {
             hammerEchoes.push({ model: model, x: t.x + kx, y: t.y + ky,
-              yaw: drawYaw, z: tz, frame: Math.floor(echoes[echo] * m.frames.length),
+              yaw: drawYaw, z: tz, scale: actorScale, frame: warbringerAttackFrame(slamBand, echoes[echo]),
               fade: 0.12 + 0.08 * (echo + 1) });
           }
         }
@@ -2916,7 +2928,7 @@ var World3D = (function () {
     for (var he = 0; he < hammerEchoes.length; he++) {
       var hammer = hammerEchoes[he];
       renderer.setFade(hammer.fade);
-      drawActor(hammer.model, hammer.x, hammer.y, hammer.yaw, 1, hammer.z,
+      drawActor(hammer.model, hammer.x, hammer.y, hammer.yaw, hammer.scale, hammer.z,
         hammer.frame, null, null, isHaft);
     }
     if (hammerEchoes.length) renderer.setFade(1);
@@ -6557,12 +6569,14 @@ var World3D = (function () {
   // -- and from the actor's own radius when it is a sphere or a stand-in.
   function crownOf(actor, model, fallbackRadius, scale) {
     var m = model ? GLModels.get(renderer, model) : null;
-    if (m && m.top) return m.top * m.unitsToPx * (scale || 1) + 10;
+    if (m && m.top) return (m.top - m.restGround) * m.unitsToPx * (scale || 1) + 10;
     return (fallbackRadius || 11) * 2.6;
   }
 
   function towerCrown(t) {
-    return crownOf(t, towerModel(t), t.footprintPx, 1);
+    var model = towerModel(t);
+    var mesh = model ? GLModels.get(renderer, model) : null;
+    return crownOf(t, model, t.footprintPx, towerModelScale(mesh, t));
   }
 
   function enemyCrown(e) {
@@ -6588,12 +6602,14 @@ var World3D = (function () {
   // authored radius. Nothing else uses it yet.
   function bodyTopOf(actor, model, fallbackRadius, scale) {
     var m = model ? GLModels.get(renderer, model) : null;
-    if (m && m.top) return m.top * m.unitsToPx * (scale || 1);
+    if (m && m.top) return (m.top - m.restGround) * m.unitsToPx * (scale || 1);
     return (fallbackRadius || 11) * 2.2;
   }
 
   function towerTop(t) {
-    return bodyTopOf(t, towerModel(t), t.footprintPx, 1);
+    var model = towerModel(t);
+    var mesh = model ? GLModels.get(renderer, model) : null;
+    return bodyTopOf(t, model, t.footprintPx, towerModelScale(mesh, t));
   }
 
   // DELIBERATELY NOT LIFTED, unlike enemyCrown above, and this is a known seam

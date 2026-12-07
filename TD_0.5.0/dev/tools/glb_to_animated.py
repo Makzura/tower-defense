@@ -281,8 +281,11 @@ def clip_order(gltf):
     """
     anims = gltf.json.get("animations") or []
     order = list(range(len(anims)))
-    order.sort(key=lambda i: (0 if str(anims[i].get("name", ""))
-                              .startswith("idle") else 1, i))
+    def is_idle(index):
+        name = str(anims[index].get("name", ""))
+        return name == "rest" or name.startswith("idle")
+
+    order.sort(key=lambda index: (not is_idle(index), index))
     return order
 
 
