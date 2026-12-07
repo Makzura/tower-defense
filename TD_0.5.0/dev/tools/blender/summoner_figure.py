@@ -692,39 +692,6 @@ def figure(s, body, p, m, girth=1.0, helm=None, visor=None, hem=True,
     _head(s, body, p, m, helm, visor)
 
 
-# --- the ground -------------------------------------------------------------
-# NOTHING HERE IS PAINT. The map draws its deck zones proud of the ground plane,
-# so a flat mark at z ~ 0 is buried under the tile it is supposed to be lying on
-# (the lesson tower_warbringer.py's fracture ring paid for). Every ring below is
-# a real solid at least 0.05 units tall.
-
-def _chalk_circle(s, fixed, radius, ticks=6, mat="chalk"):
-    td.torus(s, "circle", radius, 0.036, (0, 0, 0.042), (0, 0, 0), mat, fixed,
-             12, 4)
-    for i in range(ticks):
-        a = math.tau * i / ticks + 0.26
-        td.box(s, "tick_%d" % i, (0.17, 0.045, 0.05),
-               (math.cos(a) * (radius + 0.11), math.sin(a) * (radius + 0.11),
-                0.035), (0, 0, a), mat, fixed)
-
-
-def _machine_kerb(s, fixed, radius):
-    """Path B's circle. He did not stop doing the ritual, he had it MACHINED:
-    the same ring, cut in the inherited stone and clamped down with chrome."""
-    td.torus(s, "kerb", radius, 0.048, (0, 0, 0.052), (0, 0, 0), "stone",
-             fixed, 8, 4)
-    for i in range(4):
-        a = math.tau * i / 4 + math.pi / 4
-        td.box(s, "clamp_%d" % i, (0.15, 0.11, 0.07),
-               (math.cos(a) * radius, math.sin(a) * radius, 0.075), (0, 0, a),
-               "chrome_dk", fixed)
-    for i in range(2):
-        a = math.pi * i + math.pi / 2
-        td.box(s, "kerb_lamp_%d" % i, (0.09, 0.16, 0.035),
-               (math.cos(a) * radius, math.sin(a) * radius, 0.098), (0, 0, a),
-               "cyan", fixed)
-
-
 # --- path B's mandatory inheritance -----------------------------------------
 
 def _inheritance(s, body, plate_at, plate_look, joints, size=0.20):
@@ -909,7 +876,6 @@ def body_base(s, body, fixed):
     the chalk is IN his hand and his hand is ON the ring."""
     p = POSES["base"]
     figure(s, body, p, MAT_A)
-    _chalk_circle(s, fixed, CIRCLE_R, 6)
     # The chalk, running from his fist down to the line he is drawing.
     hand = p["hand_r"]
     taper(s, "chalk", hand, (hand[0] + 0.02, hand[1] + 0.06, 0.055), 0.030,
@@ -967,7 +933,6 @@ def body_a3(s, body, fixed):
     tier's whole statement -- the first thing he delegated."""
     p = POSES["a3"]
     figure(s, body, p, MAT_A)
-    _chalk_circle(s, fixed, CIRCLE_R, 6)
 
     # TWO GROUPS FOR ONE OBJECT, and that is the two tempos.
     #
@@ -1068,7 +1033,6 @@ def body_a4(s, body, fixed):
     he is not, so the body group's rotation walks him around it."""
     p = POSES["a4"]
     figure(s, body, p, MAT_A)
-    _chalk_circle(s, fixed, CIRCLE_R, 0)
 
     # THE TOTEM LEAVES `world_fixed`, AND IT HAD TO.
     #
@@ -1176,11 +1140,8 @@ def body_a5(s, body, fixed):
     being explicit that A5 must already show him losing."""
     p = POSES["a5"]
     figure(s, body, p, MAT_A)
-    _chalk_circle(s, fixed, CIRCLE_R * 0.86, 0)
 
     over = GROUND_R * 1.24                   # past the footprint, on purpose
-    td.torus(s, "overflow", over, 0.05, (0, 0, 0.055), (0, 0, 0), "warm_glow",
-             fixed, 12, 4)
     for i in range(5):
         a = math.tau * i / 5 + 0.5
         td.box(s, "rune_stone_%d" % i, (0.11, 0.09, 0.20),
@@ -1256,7 +1217,6 @@ def body_b3(s, body, fixed):
     # B3 is the only path B body with no pauldron, so it keeps its deltoids:
     # the cables have to land on a shoulder that is actually there.
     figure(s, body, p, MAT_B, girth=1.05, hem=False, armoured=True)
-    _machine_kerb(s, fixed, CIRCLE_R)
 
     # THE COLUMN IS THE SERVO. Its own group, pivoted at its BURIED BASE so the
     # bottom of the mast never leaves his back and the travel is all at the
@@ -1330,7 +1290,6 @@ def body_b4(s, body, fixed):
     p = POSES["b4"]
     figure(s, body, p, MAT_B, girth=1.10, hem=False, helm="chrome_dk",
            visor="cyan", armoured=True, deltoid=False)
-    _machine_kerb(s, fixed, CIRCLE_R)
 
     chest, look = p["chest"], p["look"]
     plate(s, "cuirass", (chest[0], chest[1] + 0.10, chest[2] - 0.02),
@@ -1406,7 +1365,6 @@ def body_b5(s, body, fixed):
     # No fists: the gauntlets below ARE his hands now, which is the tier.
     figure(s, body, p, MAT_B, girth=1.16, hem=False, helm="chrome_dk",
            visor="cyan", armoured=True, deltoid=False, fists=False)
-    _machine_kerb(s, fixed, CIRCLE_R)
 
     chest = p["chest"]
     plate(s, "cuirass", (chest[0], chest[1] + 0.12, chest[2] - 0.02),

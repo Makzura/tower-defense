@@ -496,15 +496,9 @@ def build_graft4(m, parent):
     and the weapon is a rail cannon lying flat on the mount. His head and
     upper torso are still up there at the breech -- that is the tier, not the
     gun."""
-    # Mount: a squat base and a gimbal ring it swings in.
-    td.cyl("mount_base", 0.46, 0.20, location=(0.0, 0.0, 0.10),
-           mat=m["iron"], parent=parent, verts=10)
-    td.cyl("mount_ring", 0.40, 0.10, location=(0.0, 0.0, 0.26),
-           mat=m["iron2"], parent=parent, verts=12)
-    td.cyl("mount_glow", 0.30, 0.035, location=(0.0, 0.0, 0.32),
-           mat=m["ley_dim"], parent=parent, verts=12)
+    # The yoke stands directly on the tile, with the original gimbal height.
     for y in (0.34, -0.34):
-        td.box("yoke_arm", (0.16, 0.12, 0.52), location=(-0.10, y, 0.49),
+        td.box("yoke_arm", (0.16, 0.12, 0.75), location=(-0.10, y, 0.375),
                mat=m["iron"], parent=parent)
     # One real axle ties the yoke to the carriage. The old two upright bars
     # stopped just below the cannon and read as unrelated fence posts.
@@ -1136,13 +1130,6 @@ def build_graft5(m, parent):
     foundation = _world_fixed_child("world_fixed_foundation", parent)
 
     # --- the mount. Wide, heavy, bolted down. ------------------------------
-    td.cyl("base_ring", 0.72, 0.16, location=(0.0, 0.0, 0.08), mat=m["iron"],
-           parent=foundation, verts=12)
-    td.cyl("base_tread", 0.80, 0.07, location=(0.0, 0.0, 0.035),
-           mat=m["iron2"], parent=foundation, verts=12)
-    td.cyl("base_glow", 0.56, 0.03, location=(0.0, 0.0, 0.17),
-           mat=m["ley_dim"], parent=foundation, verts=12)
-
     # Three anchor pylons. Faceted, tapered and caged like engineered cousins
     # of B5's stone restraints, rather than three featureless square sticks.
     for i in range(3):
