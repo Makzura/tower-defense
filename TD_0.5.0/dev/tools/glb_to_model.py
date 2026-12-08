@@ -485,7 +485,7 @@ def triangle_normal(tri):
 
 # --- reading the scene ------------------------------------------------------
 
-def collect(gltf, exclude=(), *, require_flat_colour=False):
+def collect(gltf, exclude=(), *, require_flat_colour=False, morph=None):
     """Every mesh node as (node name, ancestor names, [(3 points, material)]).
 
     Points come out in the file's own space and units; the caller decides what
@@ -546,13 +546,20 @@ def collect(gltf, exclude=(), *, require_flat_colour=False):
             return
         if "mesh" in node:
             tris = []
-            for prim in gltf.json["meshes"][node["mesh"]]["primitives"]:
+            mesh = gltf.json["meshes"][node["mesh"]]
+            names = mesh.get("extras", {}).get("targetNames", [])
+            target = names.index(morph) if morph in names else None
+            for prim in mesh["primitives"]:
                 if prim.get("mode", 4) != 4:
                     raise ValueError("%s uses draw mode %d; only triangles "
                                      "(4) are supported" %
                                      (name, prim.get("mode")))
-                pos = [mat_apply(here, p)
-                       for p in gltf.accessor(prim["attributes"]["POSITION"])]
+                source = gltf.accessor(prim["attributes"]["POSITION"])
+                if target is not None:
+                    delta = gltf.accessor(prim["targets"][target]["POSITION"])
+                    source = [tuple(a + b for a, b in zip(point, offset))
+                              for point, offset in zip(source, delta)]
+                pos = [mat_apply(here, p) for p in source]
                 if "indices" in prim:
                     idx = [i[0] for i in gltf.accessor(prim["indices"])]
                 else:
