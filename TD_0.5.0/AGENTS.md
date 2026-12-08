@@ -9741,6 +9741,17 @@ combination. It intentionally lives beside the gunner rather than inside it:
 
 ## Building a model that looks like the ones that already work
 
+The twelve Farm models use the same 1.80 m Farm keeper. The model fitter
+`dev/tools/fit_farm_keeper.py` combines his rigid pieces and pivot markers
+from Asset Forge with the original Farm GLBs. It verifies the old runtime
+model against those sources, retains every machine triangle and its existing
+frame transform, and replaces the old human's triangles. The keeper's hands
+follow the authored handles, wheels, and staffs. The leg chains hold the feet
+to the floor as the torso follows the controls. Fit and review every path
+at its idle and work poses before generating the twelve `farm-*.js` files.
+The fitter uses Python with NumPy and takes the pre-replacement model folder
+through `--baseline` for the machine comparison.
+
 The Arcane Sniper, the Rifleman and the meshed enemies set the bar. The Warbringer
 now has all seven tiers built through `td_mesh` (no Blender needed for it). **The
 Siphon now has all eleven tiers built too**; **every enemy type with no

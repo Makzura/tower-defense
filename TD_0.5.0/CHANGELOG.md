@@ -13,6 +13,12 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-08 — Rebuilt the Farm keeper across all twelve bodies.**
+
+The Farm has a full-height keeper fitted to the well, pumps, generators,
+scanners and dice tools. His grip and stance follow the existing machine
+clips, keeping their original timing and geometry.
+
 **2026-12-08 — Gave Dinomech the Chimera Rex body.**
 
 The Normal finale now uses the half-organic, half-cybernetic T. rex. Its gait

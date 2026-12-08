@@ -43,9 +43,10 @@ def deck_nodes(asset, prefix):
             if re.fullmatch(prefix + "_(?:" + components + ")", node.get("name", ""))]
 
 
-def build(tier, glb):
+def prepare(tier, asset):
+    if tier == "base":
+        return []
     _, prefix, glass = MODELS[tier]
-    asset = Gltf(glb)
     dropped = deck_nodes(asset, prefix)
     if not dropped:
         raise ValueError(f"{glb} has none of the expected deck meshes")
@@ -67,9 +68,15 @@ def build(tier, glb):
         root["children"] = [i for i in root["children"] if i not in move_indices] + [len(nodes)]
         nodes.append({"name": "grounded assembly", "children": move_indices,
                       "translation": [0, -raised[prefix], 0]})
+    return [*glass.split(), *dropped]
+
+
+def build(tier, glb):
+    asset = Gltf(glb)
+    dropped = prepare(tier, asset)
     return animated.build(asset, SimpleNamespace(
         name="farm-" + tier, idle_fps=8.0, action_fps=24.0, min_frames=6,
-        size=None, exclude=[*glass.split(), *dropped], two_sided="", yaw=0.0,
+        size=None, exclude=dropped, two_sided="", yaw=0.0,
         glow="emissive", emit_cap=.8, tint={},
     ))
 

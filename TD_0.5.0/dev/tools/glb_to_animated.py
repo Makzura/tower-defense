@@ -574,6 +574,7 @@ def build(gltf, options):
     normals = []
     colour_index = []
     out_groups = []
+    part_spans = []
 
     two_sided = [s for s in (options.two_sided or "").split(",") if s]
 
@@ -583,6 +584,7 @@ def build(gltf, options):
         for part in parts:
             if part["group"] != name:
                 continue
+            part_first = len(colour_index)
             for tri in part["triangles"]:
                 # MODEL SPACE, every group, animated or not -- see the header.
                 local = list(tri[0])
@@ -605,6 +607,7 @@ def build(gltf, options):
                                    for v in triangle_normal(face))
                     for p in face:
                         positions.extend(round(v, PRECISION) for v in p)
+            part_spans.append((part["name"], part_first, len(colour_index)))
         out_groups.append({"name": name, "first": first,
                            "count": len(colour_index) * 3 - first})
 
@@ -651,6 +654,7 @@ def build(gltf, options):
             "frames": frames, "pivots": pivots, "loopSeconds": band_seconds[0],
             "bands": bands, "bandSeconds": band_seconds, "bandNames": band_names,
             "animation": band_names[0], "scale": scale,
+            "partSpans": part_spans, "sourceFloor": floor,
             "height": (max(p[1] for p in raw) - floor) * scale}
 
 
