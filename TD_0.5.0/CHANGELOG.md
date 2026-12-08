@@ -13,6 +13,13 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-08 — Rebuilt the eleven Siphon towers.**
+
+Every tier now has a human operator with its own tools, resting stance
+and continuous channel pose. The body and its hand or ring socket ease
+into the same channel pose. The existing projectiles and ritual effects
+use that socket without changes to their visuals or gameplay.
+
 **2026-12-08 — Made Dinomech's two attacks visible.**
 
 Dinomech faces the tower it chose and fires a laser from its open jaw.

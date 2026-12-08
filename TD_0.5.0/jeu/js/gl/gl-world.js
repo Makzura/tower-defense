@@ -918,15 +918,8 @@ var World3D = (function () {
     return !!tower.fullCircle;
   }
 
-  // The Siphon's five bodies. It has seven tiers and five models, so 4 wears
-  // 3's body -- the tier that adds a rate or a ratio does not change what he is
-  // carrying, and inventing a body for it would say something untrue.
-  // ELEVEN bodies, one per tier. The Siphon is the exception to the house rule
-  // that tiers 1 and 2 are crosspath marks over an unchanged body: its brief
-  // gives every tier its own state, because the whole arc IS the body -- path A
-  // is a petrification climbing from the fingertips inward and path B is a robe
-  // progressively opening. There is nothing to mark; there is only what he has
-  // become. So each tier resolves to its own model and none is shared.
+  // Every Siphon tier has its own full body, including tiers 1 and 2.
+  // Keep the beam departure table keyed to the same body selection.
   function siphonGroup(tower) {
     var bought = tower.core && tower.core.purchased;
     var a = bought && bought.A ? bought.A : 0;
@@ -2549,6 +2542,10 @@ var World3D = (function () {
             t.constructor.ID === "siphon" &&
             typeof SiphonFXBeam !== "undefined" && SiphonFXBeam.animFrame) {
           frame = SiphonFXBeam.animFrame(t, state.now, m.frames.length);
+          if (frame) {
+            var weight = SiphonFXBeam.channelWeight(t);
+            if (weight < 1) frame = { first: 0, next: frame, mix: weight };
+          }
         }
         // THE SUMMONER'S IDLE GROWS WITH ITS SWARM.
         //
@@ -2981,6 +2978,7 @@ var World3D = (function () {
 
   var instanceMat = new Float32Array(16);
   var groupMat = new Float32Array(16);
+  var blendedGroupMat = new Float32Array(16);
 
   // One instance of a model, at animation frame `frame`.
   //
@@ -3938,8 +3936,10 @@ var World3D = (function () {
       return;
     }
     instanceOf(instanceMat, x, y, lift, yaw, size, tilt);
-    var pose = m.frames[((frame | 0) % m.frames.length + m.frames.length) %
-      m.frames.length];
+    var sample = frame && typeof frame === "object" ? frame : null;
+    var index = sample ? sample.first : frame | 0;
+    var pose = m.frames[(index % m.frames.length + m.frames.length) % m.frames.length];
+    var target = sample && m.frames[sample.next];
     if (!bound) renderer.bind(m.gpu);
     for (var g = 0; g < m.groups.length; g++) {
       var grp = m.groups[g];
@@ -3955,6 +3955,13 @@ var World3D = (function () {
         if (count <= 0) continue;
       }
       var pg = pose[g];
+      var next = target && target[g];
+      if (pg && next) {
+        for (var entry = 0; entry < 16; entry++) {
+          blendedGroupMat[entry] = pg[entry] + (next[entry] - pg[entry]) * sample.mix;
+        }
+        pg = blendedGroupMat;
+      }
       var base = pg ? GLMath.multiply(groupMat, instanceMat, pg) : instanceMat;
       var ov = overrides ? overrides[grp.name] : null;
       renderer.drawRange(ov ? GLMath.multiply(overrideMat, base, ov) : base,

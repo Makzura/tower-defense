@@ -347,7 +347,12 @@ var SiphonFXBeam = (function () {
     if (i < 0) i = 0;
     if (i > row.length - 1) i = row.length - 1;
     var p = row[i];
-    return (p && p.length === 3) ? p : stat;
+    if (!p || p.length !== 3) return stat;
+    var rest = row[0];
+    var weight = i > 0 ? channelWeight(tower) : 1;
+    // Match the rigid pose blend in drawActor before the socket feeds the ritual.
+    if (weight === 1 || !rest || rest.length !== 3) return p;
+    return [lerp(rest[0], p[0], weight), lerp(rest[1], p[1], weight), lerp(rest[2], p[2], weight)];
   }
 
   // Is the live spec actually driving the origin per frame, or is this the
@@ -387,7 +392,14 @@ var SiphonFXBeam = (function () {
   // rather than whichever of them asked first.
   var CHAN_EASE = 0.06;        // per rendered frame -- ~0.4 s either way at 60
   var CHAN_ON = 0.02;          // below this he is at rest, and rest is frame 0
+  var CHAN_FULL_POSE = 0.72;     // ease weight at full reach
   var CHAN_SPIN = 0.42;        // Hz
+
+  function channelWeight(tower) {
+    if (!tower || tower._chanEase === undefined) return 1;
+    var amount = clamp((tower._chanEase - CHAN_ON) / (CHAN_FULL_POSE - CHAN_ON), 0, 1);
+    return amount * amount * (3 - 2 * amount);
+  }
 
   function animFrame(tower, now, frameCount) {
     if (!tower) return 0;
@@ -1676,6 +1688,7 @@ var SiphonFXBeam = (function () {
     // module is missing it draws frame 0 and the body simply does not animate,
     // because a fallback copy is exactly the duplication this export removes.
     animFrame: animFrame,
+    channelWeight: channelWeight,
     // Exposed for review and for the harness; nothing in the game calls them.
     stateFor: stateFor,
     originPoint: originPoint,
