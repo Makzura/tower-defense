@@ -3461,6 +3461,36 @@ test("B5 shares earthquake contact with a regular strike during sustained fire",
   t.near(hitTimes[2] - hitTimes[1], s.cooldownSeconds, dt + 1e-6, "the next strike stays on cadence");
 });
 
+test("B5 kill spikes delay the visible bodies in distance order", function (t) {
+  var h = harness.boot();
+  h.run("cash = 100000");
+  var s = placeSmasherBeside(h, SMASH_AT);
+  ["B1", "B2", "B3", "B4", "B5"].forEach(function (id) { h.run("buyUpgrade(towers[0], '" + id + "')"); });
+  h.run("enemies = []; Effects.reset()");
+  var victims = [27, 18, 9].map(function (distance) {
+    var enemy = h.spawnAt(SMASH_AT, 1);
+    enemy.pos.x = s.x + distance;
+    enemy.pos.y = s.y;
+    return enemy;
+  });
+  s.swing(victims, victims);
+  t.ok(victims.every(function (enemy) { return enemy.dead; }), "combat finishes on impact");
+  victims.forEach(function (enemy) { h.game.Effects.enemyKilled(enemy, 1); });
+  var effects = h.game.Effects;
+  t.eq(effects.renderEnemies([]).length, 3, "the draw still shows all three bodies");
+  effects.update(.095);
+  t.eq(effects.renderEnemies([]).length, 2, "the nearest body disappears at contact");
+  t.eq(effects.renderEnemies([])[0].pos.x, s.x + 27, "the farther bodies remain visible");
+  t.eq(effects.worldState().popups.length, 0, "the shared reward waits for the wave");
+  effects.update(.105);
+  t.eq(effects.renderEnemies([]).length, 1, "the middle body disappears next");
+  effects.update(.105);
+  t.eq(effects.renderEnemies([]).length, 0, "the farthest body disappears last");
+  t.eq(effects.worldState().popups[0].text, "+3 mana", "one popup reports the full reward");
+  effects.update(1);
+  t.eq(effects.worldState().resonatorStrikes.length, 0, "all spikes retract");
+});
+
 // Enemy-side. A stun is a MOVEMENT stun and the longest one wins, the same
 // rule applySlow and TowerHealth.stun both follow.
 test("an enemy stun takes the longest and stops movement only", function (t) {

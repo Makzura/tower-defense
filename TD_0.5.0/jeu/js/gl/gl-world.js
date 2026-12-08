@@ -2774,6 +2774,10 @@ var World3D = (function () {
     // depth. That is deliberate and measured rather than assumed -- see the
     // note on CAMO_ALPHA. Sorting the second pass would fix it and is the
     // obvious next step if the board ever runs many overlapping camo bodies.
+    if (typeof Effects !== "undefined") {
+      var strikeEffects = Effects.worldState().resonatorStrikes;
+      if (strikeEffects.length) drawResonatorStrikes(strikeEffects);
+    }
     var camoCount = 0;
     for (i = 0; i < state.enemies.length; i++) {
       if (state.enemies[i].isCamo) camoCount++;
@@ -3757,7 +3761,7 @@ var World3D = (function () {
   }
 
   var ringStakeMeshes = new WeakMap();
-  function drawRingStakes(model, tower, ground) {
+  function resonatorMesh(model) {
     var ring = ringStakeMeshes.get(model);
     if (!ring) {
       var groups = model.groups.filter(function (group) {
@@ -3777,17 +3781,29 @@ var World3D = (function () {
         y: (minY + maxY) / 2, minZ: minZ, maxZ: maxZ };
       ringStakeMeshes.set(model, ring);
     }
+    return ring;
+  }
+
+  function drawRingStakes(model, tower, ground) {
+    var ring = resonatorMesh(model);
+    if (!ring) return;
     var scale = model.unitsToPx * model.actorScale;
     renderer.bind(model.gpu);
     GLMath.modelYaw(fixedMat, tower.x, tower.y, ground, 0, scale);
     ring.groups.forEach(function (group) {
       renderer.drawRange(fixedMat, group.first, group.count);
     });
+  }
 
-    // Reuse the stake geometry for a separate, vertically retracting spike.
-    // The model's original ring remains on the tile throughout each kill.
-    tower.resonatorStrikes.forEach(function (strike) {
-      var growth = Smasher.resonatorGrowth(strike);
+  function drawResonatorStrikes(strikes) {
+    var model = GLModels.get(renderer, "warbringer-b5");
+    if (!model) return;
+    var ring = resonatorMesh(model);
+    if (!ring) return;
+    var scale = model.unitsToPx * model.actorScale;
+    renderer.bind(model.gpu);
+    strikes.forEach(function (strike) {
+      var growth = Effects.resonatorGrowth(strike);
       if (growth <= 0) return;
       var stretch = 3.4;
       var buriedTo = ring.maxZ - (ring.maxZ - ring.minZ) * growth;

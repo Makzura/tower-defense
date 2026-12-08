@@ -5117,7 +5117,11 @@ function update(dt) {
   // enemies walking, the base taking damage before the player had pressed
   // PLAY. Any future screen is inert here by default.
   if (screen !== "play") return;
-  if (gameOver || victory) return;     // both outcomes freeze the board
+  if (gameOver || victory) {
+    // Let the last kill wave finish under the results screen.
+    if (!paused && !frozen && typeof Effects !== "undefined") Effects.updateResonators(dt);
+    return;
+  }
   if (paused) return;                  // a menu must not cost the player a leak
 
   // THE CLOCK IS STOPPED. This is the entire implementation of the HUD pause
@@ -5360,7 +5364,7 @@ function update(dt) {
       // place an enemy's fate is decided exactly once, so it is the one place
       // that cannot double-count a death. The synthesizer decides how many
       // simultaneous deaths are worth hearing -- see playEnemyDeath.
-      Sound.playEnemyDeath();
+      if (!gone.resonatorKill) Sound.playEnemyDeath();
     } else if (gone.leaked) {
       // HEALTH, not remainingHealth(): a shield is armour the enemy was
       // wearing, not mass it throws at the base. A Bulwark that walks in
@@ -6570,7 +6574,8 @@ function worldRenderState() {
 
   return {
     map: currentMap, paths: paths,
-    towers: towers, enemies: enemies, bullets: bullets,
+    towers: towers, bullets: bullets,
+    enemies: typeof Effects === "undefined" ? enemies : Effects.renderEnemies(enemies),
     // THE COMPOSED ENVIRONMENT, resolved once per frame, here. Both renderers
     // read this and neither reads EnvironmentCycle directly -- which is what
     // makes "2D and WebGL receive the same snapshot" a fact about the code
@@ -6727,8 +6732,9 @@ function draw() {
     t.showRange = (t === inspected || t === aimingTower);
     actors.push({ y: t.y, order: 0, actor: t });
   }
-  for (i = 0; i < enemies.length; i++) {
-    actors.push({ y: enemies[i].pos.y, order: 1, actor: enemies[i] });
+  var visibleEnemies = typeof Effects === "undefined" ? enemies : Effects.renderEnemies(enemies);
+  for (i = 0; i < visibleEnemies.length; i++) {
+    actors.push({ y: visibleEnemies[i].pos.y, order: 1, actor: visibleEnemies[i] });
   }
 
   // Back-to-front depth is the rule that makes an oblique camera believable:
@@ -6739,6 +6745,7 @@ function draw() {
     return (a.y - b.y) || (a.order - b.order);
   });
   for (i = 0; i < actors.length; i++) actors[i].actor.draw(ctx);
+  if (typeof Effects !== "undefined") Effects.drawResonators(ctx);
 
   for (i = 0; i < bullets.length; i++) bullets[i].draw(ctx);
 

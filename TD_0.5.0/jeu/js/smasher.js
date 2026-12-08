@@ -111,7 +111,6 @@ function Smasher(x, y, path) {
   this.quakeWindupDuration = 0;
   this.quakeSharesSwing = false;
   this.quakeRecovery = 0;
-  this.resonatorStrikes = [];
   this.quakeFlash = 0;
 
   this.recalcStats();
@@ -219,7 +218,6 @@ Smasher.QUAKE_SLOW = { strength: 0.6, seconds: 5 };
 Smasher.QUAKE_COOLDOWN_SECONDS = 45;
 Smasher.QUAKE_WINDUP_SECONDS = 1.18;
 Smasher.QUAKE_RECOVERY_SECONDS = 0.52;
-Smasher.RESONATOR_SECONDS = 0.65;
 
 // The upgrade table, as data. recalcStats() folds these together, so adding a
 // row here is the whole job of adding an upgrade.
@@ -899,6 +897,7 @@ Smasher.prototype.recoveryProgress = function () {
 
 Smasher.prototype.swing = function (hits, enemies) {
   var dealt = 0;
+  var resonatorVictims = this.hasB5 ? [] : null;
 
   // Cosmetic only: the hammer has just landed, so start the shockwave and --
   // on a slowing Warbringer -- the magical weight it presses into the ground.
@@ -978,8 +977,25 @@ Smasher.prototype.swing = function (hits, enemies) {
     // all slows everything it swings at. The condition it used to express is
     // now guaranteed by the line above rather than tested for.
     if (this.explodesOnKill && e.dead) {
-      dealt += this.explode(e, enemies);
+      dealt += this.explode(e, enemies, resonatorVictims);
     }
+  }
+
+  if (resonatorVictims && resonatorVictims.length > 1) {
+    var tower = this;
+    function distanceSquared(enemy) {
+      var dx = enemy.pos.x - tower.x, dy = enemy.pos.y - tower.y;
+      return dx * dx + dy * dy;
+    }
+    resonatorVictims.sort(function (a, b) { return distanceSquared(a) - distanceSquared(b); });
+    var last = resonatorVictims.length - 1;
+    var stagger = Math.min(.105, .69 / last);
+    var reward = { mana: 0 };
+    resonatorVictims.forEach(function (victim, index) {
+      victim.resonatorDelay = index * stagger;
+      victim.resonatorReward = reward;
+      victim.resonatorLast = index === last;
+    });
   }
 
   return dealt;
@@ -1011,7 +1027,7 @@ Smasher.prototype.swing = function (hits, enemies) {
 // walking down a column leaves the whole column slowed behind it. This reverses
 // the file's previous rule ("a blast is a consequence of a blow that already
 // landed, not a second swing"), deliberately and on instruction.
-Smasher.prototype.explode = function (origin, enemies) {
+Smasher.prototype.explode = function (origin, enemies, resonatorVictims) {
   // OFF THE INSTANCE, not the constant: Wide Fracture widens it by a fifth.
   var radiusPx = ul(this.explosionRadiusUl);
   var dealt = 0;
@@ -1024,7 +1040,7 @@ Smasher.prototype.explode = function (origin, enemies) {
     if (this.hasB5) {
       if (!source.resonatorKill) {
         source.resonatorKill = true;
-        this.resonatorStrikes.push({ x: source.pos.x, y: source.pos.y, life: Smasher.RESONATOR_SECONDS });
+        if (resonatorVictims) resonatorVictims.push(source);
       }
     } else {
       this.blasts.push({ x: source.pos.x, y: source.pos.y, life: 1 });
@@ -1146,10 +1162,6 @@ Smasher.prototype.fadeBlasts = function (dt) {
 
   // The camera and collar settle as the quake rings travel outward.
   this.quakeRecovery = Math.max(0, this.quakeRecovery - dt);
-  for (var stake = this.resonatorStrikes.length - 1; stake >= 0; stake--) {
-    this.resonatorStrikes[stake].life -= dt;
-    if (this.resonatorStrikes[stake].life <= 0) this.resonatorStrikes.splice(stake, 1);
-  }
   if (this.quakeFlash > 0) this.quakeFlash = Math.max(0, this.quakeFlash - dt * 0.8);
 };
 
@@ -1525,19 +1537,6 @@ Smasher.prototype.draw = function (ctx) {
   }
 
   this.drawBody(ctx, rgb, swing);
-  this.resonatorStrikes.forEach(function (stake) {
-    var growth = Smasher.resonatorGrowth(stake);
-    var height = 22 * growth;
-    ctx.fillStyle = "#294e54";
-    ctx.fillRect(stake.x - 3, stake.y - height, 6, height);
-    ctx.fillStyle = "#9ff9dd";
-    ctx.fillRect(stake.x - 3, stake.y - height, 6, 2 * growth);
-  });
-};
-
-Smasher.resonatorGrowth = function (stake) {
-  var age = 1 - stake.life / Smasher.RESONATOR_SECONDS;
-  return Math.max(0, Math.min(1, age / .17, (1 - age) / .52));
 };
 
 Smasher.prototype.drawHammerEcho = function (ctx, half, heat, progress, alpha) {

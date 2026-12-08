@@ -27,6 +27,9 @@ var Effects = (function () {
   var particles = [];
   var popups = [];
   var aoeImpacts = [];
+  var resonatorStrikes = [];
+  var RESONATOR_CONTACT = .09;
+  var RESONATOR_LIFE = .31;
   var banner = null;        // { title, subtitle, timer }
   var baseFlash = 0;        // 0..1, red screen-edge pulse when the base is hit
   var slamShake = 0;
@@ -410,6 +413,43 @@ var Effects = (function () {
     ctx.textBaseline = "top";
   }
 
+  function resonatorGrowth(strike) {
+    return Math.max(0, Math.min(1, strike.age / RESONATOR_CONTACT,
+      (RESONATOR_LIFE - strike.age) / .16));
+  }
+
+  function updateResonators(dt) {
+    for (var i = resonatorStrikes.length - 1; i >= 0; i--) {
+      var strike = resonatorStrikes[i];
+      var before = strike.age;
+      strike.age += dt;
+      if (before < RESONATOR_CONTACT && strike.age >= RESONATOR_CONTACT) {
+        if (!strike.reward || strike.last) {
+          killPopup(strike.x, strike.y, strike.lift, strike.reward ? strike.reward.mana : strike.bounty);
+        }
+        strike.body = null;
+      }
+      if (strike.age >= RESONATOR_LIFE) resonatorStrikes.splice(i, 1);
+    }
+  }
+
+  function drawResonators(ctx) {
+    resonatorStrikes.forEach(function (strike) {
+      var growth = resonatorGrowth(strike);
+      if (growth <= 0) return;
+      var height = 26 * growth;
+      ctx.fillStyle = "#294e54";
+      ctx.fillRect(strike.x - 3, strike.y - height, 6, height);
+      ctx.fillStyle = "#9ff9dd";
+      ctx.fillRect(strike.x - 3, strike.y - height, 6, 2 * growth);
+    });
+  }
+
+  function killPopup(x, y, lift, cashEarned) {
+    popups.push({ x: x, y: y - 18, text: "+" + cashEarned + " mana",
+      lift: lift, life: 0.9, maxLife: 0.9 });
+  }
+
   return {
     // READ-ONLY view of the live cosmetic state, for the 3D renderer. Its
     // camera is a perspective projection, so it cannot reuse drawWorld's
@@ -418,13 +458,25 @@ var Effects = (function () {
     // the same terms as every draw() in this game: renderers treat their
     // subject as read-only.
     worldState: function () {
-      return { particles: particles, popups: popups, aoeImpacts: aoeImpacts };
+      return { particles: particles, popups: popups, aoeImpacts: aoeImpacts,
+        resonatorStrikes: resonatorStrikes };
+    },
+
+    resonatorGrowth: resonatorGrowth,
+    drawResonators: drawResonators,
+    updateResonators: updateResonators,
+    renderEnemies: function (enemies) {
+      if (!resonatorStrikes.length) return enemies;
+      return enemies.concat(resonatorStrikes.filter(function (strike) {
+        return strike.age < RESONATOR_CONTACT;
+      }).map(function (strike) { return strike.body; }));
     },
 
     reset: function () {
       particles = [];
       popups = [];
       aoeImpacts = [];
+      resonatorStrikes = [];
       banner = null;
       baseFlash = 0;
       quakeShake = 0;
@@ -440,15 +492,25 @@ var Effects = (function () {
       // From the BODY, not from the ground under it. `visualBodyLift` is the
       // one place that knows how high a type is drawn.
       var lift = enemy.visualBodyLift ? enemy.visualBodyLift() : 0;
-      for (var i = 0; !enemy.resonatorKill && i < 10; i++) {
+      if (enemy.resonatorKill) {
+        // Keep a standing render-only body. The real enemy was already removed
+        // from combat and paid its bounty on the original damage tick.
+        var body = Object.create(enemy);
+        body.pos = { x: enemy.pos.x, y: enemy.pos.y };
+        body.dead = false;
+        body.health = 1;
+        body.flash = 0;
+        var reward = enemy.resonatorReward;
+        if (reward) reward.mana += cashEarned;
+        resonatorStrikes.push({ x: body.pos.x, y: body.pos.y, body: body,
+          age: -(enemy.resonatorDelay || 0), lift: lift, bounty: cashEarned,
+          reward: reward, last: enemy.resonatorLast });
+        return;
+      }
+      for (var i = 0; i < 10; i++) {
         spawnParticle(enemy.pos.x, enemy.pos.y, color, 90, 3, 0.5, lift);
       }
-      popups.push({
-        x: enemy.pos.x, y: enemy.pos.y - 18,
-        text: "+" + cashEarned + " mana",
-        lift: lift,
-        life: 0.9, maxLife: 0.9
-      });
+      killPopup(enemy.pos.x, enemy.pos.y, lift, cashEarned);
     },
 
     // A FARM PAID. Same popup an enemy's bounty gets, over the tower that made
@@ -551,6 +613,8 @@ var Effects = (function () {
         p.vx *= 1 - 3 * dt;      // drag, so bursts bloom and settle
         p.vy *= 1 - 3 * dt;
       }
+
+      updateResonators(dt);
 
       for (i = popups.length - 1; i >= 0; i--) {
         popups[i].life -= dt;
