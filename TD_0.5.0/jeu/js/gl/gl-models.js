@@ -54,6 +54,8 @@ var GLModels = (function () {
       raw: data,
       unitsToPx: data.unitsToPx || 1,
       actorScale: data.actorScale || 1,
+      walkStride: data.walkStride || 0,
+      walkFeet: data.walkFeet || [],
       restGround: /^warbringer-/.test(name) && data.frames ? warbringerRestGround(data) : 0,
       triangles: data.triangles || 0,
       // RIGID-GROUP ANIMATION. Geometry is stored once, in the local space of
@@ -236,9 +238,44 @@ var GLModels = (function () {
 
   function poseSkin(renderer, model, frame) {
     var skin = model.skin;
-    frame = Math.max(0, Math.min(model.frames.length - 1, frame | 0));
-    if (skin.frame === frame) return;
+    var sample = typeof frame === "object" ? frame : null;
+    frame = Math.max(0, Math.min(model.frames.length - 1, (sample ? sample.first : frame) | 0));
+    var amount = sample ? sample.mix : 0;
+    var next = sample ? sample.next : frame;
+    var plants = sample && sample.plants;
+    if (!plants && !skin.plants && skin.frame === frame && skin.next === next && skin.mix === amount) return;
     var pose = model.frames[frame];
+    if (amount > 0 || plants) {
+      var other = model.frames[next];
+      var blended = skin.blended || (skin.blended = new Float32Array(pose.length));
+      for (var entry = 0; entry < pose.length; entry++) {
+        blended[entry] = pose[entry] + (other[entry] - pose[entry]) * amount;
+      }
+      pose = blended;
+    }
+    if (plants) {
+      for (var p = 0; p < plants.length; p++) {
+        var plant = plants[p];
+        var c = Math.cos(plant.turn), s = Math.sin(plant.turn);
+        for (var j = 0; j < plant.joints.length; j++) {
+          var row = plant.joints[j] * 12;
+          var locked = plant.matrices[j];
+          for (var col = 0; col < 4; col++) {
+            var px = locked[col], py = locked[4 + col];
+            pose[row + col] = c * px - s * py;
+            pose[row + 4 + col] = s * px + c * py;
+            pose[row + 8 + col] = locked[8 + col];
+          }
+          pose[row + 3] += plant.to[0] - c * plant.anchor[0] + s * plant.anchor[1];
+          pose[row + 7] += plant.to[1] - s * plant.anchor[0] - c * plant.anchor[1];
+          pose[row + 11] += plant.to[2] - plant.anchor[2];
+        }
+        var shin = plant.shin * 12;
+        pose[shin + 3] += (plant.to[0] - plant.from[0]) * .35;
+        pose[shin + 7] += (plant.to[1] - plant.from[1]) * .35;
+        pose[shin + 11] += (plant.to[2] - plant.from[2]) * .35;
+      }
+    }
     var vertices = skin.vertices;
     var skinned = skin.skinned;
     for (var v = 0, influence = 0; v < vertices.length; v += 3, influence += 4) {
@@ -283,6 +320,9 @@ var GLModels = (function () {
     }
     renderer.updateMeshPose(model.gpu, positions, normals);
     skin.frame = frame;
+    skin.next = next;
+    skin.plants = plants;
+    skin.mix = amount;
   }
 
   // Everything a caller needs to draw one instance, animated or not.

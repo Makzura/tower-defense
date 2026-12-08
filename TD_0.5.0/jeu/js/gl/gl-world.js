@@ -2893,7 +2893,7 @@ var World3D = (function () {
         var walk = rate
           ? bandFrame(eBand, boardClock * rate)
           : bandFrame(eBand, (e.progress || 0) / stride);
-        if (e.typeId === "dinomech") walk = dinomechFrame(em, e, stride, boardClock);
+        if (e.typeId === "dinomech") walk = dinomechFrame(em, e, stride, radius / 11, boardClock, yaw, lift);
         // TWO REASONS A BODY LIGHTS UP, and they are lit in this order because
         // only one of them is an event. The lantern is CONTINUOUS -- it is how
         // a Wisp says "no ground tower can touch me" and it is true all its
@@ -3282,16 +3282,28 @@ var World3D = (function () {
     return walkBand(m);
   }
 
-  function dinomechFrame(model, enemy, stride, clock) {
+  function dinomechFrame(model, enemy, stride, scale, clock, yaw, lift) {
     var windUp = enemy.windUpAttack;
     var strike = enemy.attackFlash > 0 && enemy.dinomechStrike;
     var attack = windUp ? windUp.id : strike;
-    var walking = !attack && enemy.currentSpeedUlps() > 0;
+    var walking = !attack && (model.walkStride > 0 || enemy.currentSpeedUlps() > 0);
     var name = attack ? (attack === "rail" ? "Roar" : "Bite") : (walking ? "Walk" : "Idle");
     var index = model.bandNames.indexOf(name);
     if (index < 0) return 0;
     var band = model.bands[index];
-    if (walking) return bandFrame(band, enemy.progress / stride);
+    if (walking) {
+      if (!(model.walkStride > 0)) return bandFrame(band, enemy.progress / stride);
+      // The keyed travel and the visible body use the same metre-to-board scale.
+      // Progress already accounts for slows, buffs, pause, and map conversion.
+      var distance = model.walkStride * model.unitsToPx * scale;
+      var step = Math.max(0, enemy.progress / distance) * band[1] % band[1];
+      var first = Math.floor(step);
+      var next = (first + 1) % band[1];
+      var mix = step - first;
+      var plants = dinomechPlants(model, enemy, model.unitsToPx * scale, yaw, lift,
+                                  step / band[1], first, next, mix, distance);
+      return {first: band[0] + first, next: band[0] + next, mix: mix, plants: plants};
+    }
     if (!attack) return bandFrame(band, clock / model.bandSeconds[index]);
     // The animation reaches its accent on the simulation's impact step.
     var accent = 0.5;
@@ -3299,6 +3311,35 @@ var World3D = (function () {
       ? accent * (1 - enemy.windUpTimer / windUp.windUpSeconds)
       : accent + (1 - accent) * (1 - enemy.attackFlash);
     return band[0] + Math.round(Math.max(0, Math.min(1, phase)) * (band[1] - 1));
+  }
+
+  // The straight-road keys plant a foot in local space. On bends, recover
+  // its touchdown from the path so the shoe also keeps its world position and yaw.
+  function dinomechPlants(model, enemy, scale, yaw, lift, phase, first, next, mix, stride) {
+    var out = [];
+    var cos = Math.cos(yaw), sin = Math.sin(yaw);
+    for (var i = 0; i < model.walkFeet.length; i++) {
+      var foot = model.walkFeet[i];
+      var elapsed = (phase - foot.phase + 1) % 1;
+      if (elapsed >= foot.fraction) continue;
+      var start = enemy.progress - elapsed * stride;
+      var contact = enemy.positionAt(Math.max(0, start));
+      var bearing = enemy.path.tangentAt(Math.max(0, start));
+      if (start < 0) contact = {x: contact.x + bearing.x * start, y: contact.y + bearing.y * start};
+      var anchor = foot.anchor;
+      var x = contact.x + (bearing.x * anchor[0] - bearing.y * anchor[1]) * scale;
+      var y = contact.y + (bearing.y * anchor[0] + bearing.x * anchor[1]) * scale;
+      var dx = x - enemy.pos.x, dy = y - enemy.pos.y;
+      var from = foot.samples[first].map(function (value, axis) {
+        return value + (foot.samples[next][axis] - value) * mix;
+      });
+      var to = [(cos * dx + sin * dy) / scale, (-sin * dx + cos * dy) / scale,
+                anchor[2] - foot.soleHeight + (groundHeightAt(x, y) - lift) / scale];
+      out.push({joints: foot.joints, shin: foot.shin, from: from, to: to,
+                anchor: anchor, matrices: foot.matrices,
+                turn: Math.atan2(bearing.y, bearing.x) - yaw});
+    }
+    return out.length ? out : null;
   }
 
   // A drive value -- cycles completed -- reduced into a band. Non-negative by
