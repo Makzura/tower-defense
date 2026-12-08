@@ -145,7 +145,14 @@ function runSwing(s, h, dt) {
   for (var i = 0; i < 400; i++) {
     var dealt = s.update(dt, h.game.enemies, h.game.bullets);
     if (dealt) return dealt;
-    if (s.windup <= 0 && s.cooldown > 0) return dealt;   // landed for zero
+    if (s.windup <= 0 && s.cooldown > 0) {
+      var Smasher = h.game.Smasher;
+      var before = s.damageDealt;
+      for (var j = 0; j < 400 && Smasher.resonatorWaves.some(function (wave) {
+        return wave.tower === s;
+      }); j++) Smasher.advanceResonatorWaves(dt, h.game.enemies);
+      return s.damageDealt - before;
+    }
   }
   return 0;
 }
@@ -3139,9 +3146,10 @@ test("the blast slows what it damages", function (t) {
   log.restore();
 
   var blast = h.run("Smasher.EXPLOSION_DAMAGE");
-  var blastHits = log.on(survivor).filter(function (x) { return x.amount === blast; });
-  t.ok(blastHits.length > 0, "a blast reached it (" + log.on(survivor).length + " hits in all)");
-  t.eq(blastHits[0].kind, "aoe", "and it arrived as area damage");
+  var hits = log.on(survivor);
+  t.eq(hits.length, 1, "overlapping damage reaches the survivor through one pillar");
+  t.ok(hits[0].amount >= blast, "the pillar carries chain damage");
+  t.eq(hits[0].kind, "aoe", "and it arrived as area damage");
   t.eq(survivor.dead, false, "it survived");
   t.near(survivor.slowTimer, 2.5, 0.001, "and the blast slowed it");
 });
@@ -3173,7 +3181,8 @@ test("a kill on the very first swing still bursts", function (t) {
   var dealt = runSwing(s, h);
 
   t.eq(victim.dead, true, "victim killed outright");
-  t.eq(s.blasts.length, 1, "and it burst anyway");
+  t.ok(victim.resonatorKill, "its first kill still sends a chain");
+  t.eq(s.blasts.length, 0, "the chain uses pillars instead of bursts");
   t.eq(bystander.health, 9, "50 - 26 from the swing - 15 from the blast");
   t.eq(dealt, 67, "26 + 26 from the swing, plus 15 from the blast");
 });
@@ -3247,18 +3256,16 @@ function (t) {
   // link 4 can only have been reached by link 3's.
   chainOnly.forEach(function (e, i) {
     var hits = log.on(e);
-    var fromBlast = hits.filter(function (x) { return x.amount === blast; });
-    var otherwise = hits.filter(function (x) { return x.amount !== blast; })
-      .reduce(function (a, x) { return a + x.amount; }, 0);
-    t.ok(fromBlast.length > 0, "link " + (i + 3) + " was reached by a blast");
-    t.eq(fromBlast[0].kind, "aoe", "which arrived as area damage");
-    t.ok(otherwise < 30,
-      "link " + (i + 3) + " could not have died to anything else (" + otherwise + " < 30)");
+    t.eq(hits.length, 1, "link " + (i + 3) + " got one pillar");
+    t.ok(hits[0].amount >= blast + 26, "the pillar carried the swing and chain damage");
+    t.eq(hits[0].kind, "aoe", "which arrived as area damage");
   });
 
   t.eq(control.dead, false, "but it stops where the bodies stop");
   t.eq(control.health, 50, "the control is untouched");
-  t.ok(s.blasts.length >= 5, "every body that burst left a marker (" + s.blasts.length + ")");
+  t.ok([victim, link1, link2, link3, link4].every(function (enemy) {
+    return enemy.resonatorKill;
+  }), "each kill came from its own pillar");
 });
 
 test("a body that survives a blast does not burst, and none bursts twice", function (t) {
@@ -12008,6 +12015,7 @@ function (t) {
     "  near.pos = { x: 405 + ul(20.5), y: 400 };" +
     "  near.health = 1e9; near.maxHealth = 1e9;" +
     "  tw.swing([dead], [dead, near]);" +
+    "  for (var tick=0; tick<80; tick++) Smasher.advanceResonatorWaves(1/120,[dead,near]);" +
     "  return { dead: dead.dead, took: near.lastDamageTaken }; })()");
   t.eq(reach.dead, true, "the swing killed the first body");
   t.near(reach.took, 15, 1e-9,
@@ -12044,6 +12052,7 @@ function (t) {
     "  near.pos = { x: 405 + ul(8), y: 400 };" +
     "  near.health = 1e9; near.maxHealth = 1e9;" +
     "  tw.swing([dead], [dead, near]);" +
+    "  for (var tick=0; tick<80; tick++) Smasher.advanceResonatorWaves(1/120,[dead,near]);" +
     "  return { slowFor: near.slowTimer, took: near.lastDamageTaken }; })()");
   t.near(out.slowFor, 3.5, 1e-9,
     "a body slowed only by the chain carries B4's 2.5 s plus the second");

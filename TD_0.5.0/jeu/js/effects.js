@@ -430,9 +430,10 @@ var Effects = (function () {
       var growth = resonatorGrowth(strike);
       if (growth <= 0) return;
       var height = 26 * growth;
-      ctx.fillStyle = "#294e54";
+      var b4 = strike.model === "warbringer-b4";
+      ctx.fillStyle = b4 ? "#5c4936" : "#294e54";
       ctx.fillRect(strike.x - 3, strike.y - height, 6, height);
-      ctx.fillStyle = "#9ff9dd";
+      ctx.fillStyle = b4 ? "#71ddd9" : "#9ff9dd";
       ctx.fillRect(strike.x - 3, strike.y - height, 6, 2 * growth);
     });
   }
@@ -459,8 +460,8 @@ var Effects = (function () {
     resonatorGrowth: resonatorGrowth,
     drawResonators: drawResonators,
     updateResonators: updateResonators,
-    riseResonator: function (enemy) {
-      var strike = { x: enemy.pos.x, y: enemy.pos.y, age: 0, landed: false };
+    riseResonator: function (enemy, model) {
+      var strike = { x: enemy.pos.x, y: enemy.pos.y, age: 0, landed: false, model: model };
       resonatorStrikes.push(strike);
       return strike;
     },

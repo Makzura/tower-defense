@@ -93,7 +93,7 @@ var UpgradeEffects = {
     death_denial: "death denial",
 
     fullCircle: "full circle",
-    explodeOnSlowedKill: "blast on kill",
+    explodeOnSlowedKill: "chaining pillars",
     earthquake: "earthquake",
 
     defenseFlatPierce: "defense pierce",
@@ -239,7 +239,7 @@ var UpgradeEffects = {
       text: "The swing stops being a wedge and covers the whole circle, so nothing walks past behind it."
     },
     explodeOnSlowedKill: {
-      text: "An enemy killed while it is already slowed bursts, damaging everything close to it — and anything that DIES to that burst bursts in turn, so a tight column can go up end to end. Each body can only explode once."
+      text: "Pillars rise under enemies in sequence and deal damage as they rise. A kill extends the chain to nearby enemies. Each enemy takes one hit per wave."
     },
     earthquake: {
       text: function (p) {

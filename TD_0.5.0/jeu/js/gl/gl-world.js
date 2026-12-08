@@ -2664,7 +2664,8 @@ var World3D = (function () {
         // Anchor the authored rest pose to the board for every attack frame.
         tz -= m.restGround * m.unitsToPx * actorScale;
         drawActor(model, t.x + kx, t.y + ky, drawYaw, actorScale, tz, frame,
-          farmAimOverride(m, t), null, model === "warbringer-b5" ? withoutResonatorTemplate : null);
+          farmAimOverride(m, t), null,
+          model === "warbringer-b4" || model === "warbringer-b5" ? withoutResonatorTemplate : null);
         if (slamBand && swing > 0 && typeof t.hammerEchoProgresses === "function") {
           var echoes = t.hammerEchoProgresses(swing);
           for (var echo = 0; echo < echoes.length; echo++) {
@@ -3783,15 +3784,15 @@ var World3D = (function () {
   }
 
   function drawResonatorStrikes(strikes) {
-    var model = GLModels.get(renderer, "warbringer-b5");
-    if (!model) return;
-    var ring = resonatorMesh(model);
-    if (!ring) return;
-    var scale = model.unitsToPx * model.actorScale;
-    renderer.bind(model.gpu);
     strikes.forEach(function (strike) {
       var growth = Effects.resonatorGrowth(strike);
       if (growth <= 0) return;
+      var model = GLModels.get(renderer, strike.model);
+      if (!model) return;
+      var ring = resonatorMesh(model);
+      if (!ring) return;
+      var scale = model.unitsToPx * model.actorScale;
+      renderer.bind(model.gpu);
       var stretch = 3.4;
       var buriedTo = ring.maxZ - (ring.maxZ - ring.minZ) * growth;
       GLMath.modelYaw(fixedMat, strike.x - ring.x * scale, strike.y - ring.y * scale,

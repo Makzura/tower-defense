@@ -612,7 +612,7 @@ Smasher.prototype.previewUpgrade = function (id) {
   if (after.slow !== before.slow) {
     effects.push(Math.round(after.slow.strength * 100) + "% slow");
   }
-  if (after.explodes && !before.explodes) effects.push("blast on kill");
+  if (after.explodes && !before.explodes) effects.push("chaining pillars");
   if (after.quake && !before.quake) effects.push("earthquake");
 
   return { effects: effects, changes: changes, grants: grants };
@@ -931,7 +931,7 @@ Smasher.prototype.swing = function (hits, enemies) {
         fullCircle: this.fullCircle });
   }
 
-  if (this.hasB5) {
+  if (this.hasB4 || this.hasB5) {
     this.scheduleResonatorWave(hits, enemies);
     return 0;
   }
@@ -1110,6 +1110,7 @@ Smasher.prototype.scheduleResonatorWave = function (hits, enemies) {
   var spacing = Math.min(.105, (Smasher.RESONATOR_LAST_HIT - Smasher.RESONATOR_CONTACT) /
     Math.max(1, reach.size - 1));
   var wave = { tower: tower, elapsed: 0, spacing: spacing, radius: radius,
+    model: this.hasB5 ? "warbringer-b5" : "warbringer-b4",
     entries: new Map(), reward: { mana: 0, popup: null } };
   victims.forEach(function (enemy, index) {
     wave.entries.set(enemy, { direct: true, damage: tower.swingDamageAgainst(enemy),
@@ -1124,7 +1125,7 @@ Smasher.updateResonatorVisuals = function (wave) {
   wave.entries.forEach(function (entry, enemy) {
     if (entry.resolved || enemy.dead || enemy.leaked) return;
     if (!entry.visual && entry.due - wave.elapsed <= Smasher.RESONATOR_CONTACT + 1e-8) {
-      entry.visual = Effects.riseResonator(enemy);
+      entry.visual = Effects.riseResonator(enemy, wave.model);
     }
     if (entry.visual) {
       entry.visual.x = enemy.pos.x;
@@ -1148,7 +1149,7 @@ Smasher.advanceResonatorWaves = function (dt, enemies) {
       }
       if (entry.due > wave.elapsed + 1e-8) return;
       entry.resolved = true;
-      if (!entry.visual && typeof Effects !== "undefined") entry.visual = Effects.riseResonator(enemy);
+      if (!entry.visual && typeof Effects !== "undefined") entry.visual = Effects.riseResonator(enemy, wave.model);
       if (entry.visual) {
         entry.visual.age = Smasher.RESONATOR_CONTACT;
         entry.visual.x = enemy.pos.x;
