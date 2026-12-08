@@ -3214,6 +3214,7 @@ function restartGame() {
   // Cosmetic state is run state too -- a restart must not inherit the old
   // run's particles.
   if (typeof Effects !== "undefined") Effects.reset();
+  Smasher.resonatorWaves = [];
 
   // Neither must it inherit the old run's alarm. Sound.reset() cuts the
   // klaxon and clears the rate limiters; the VOLUMES are untouched, because a
@@ -5119,7 +5120,7 @@ function update(dt) {
   if (screen !== "play") return;
   if (gameOver || victory) {
     // Let the last kill wave finish under the results screen.
-    if (!paused && !frozen && typeof Effects !== "undefined") Effects.updateResonators(dt);
+    if (!paused && !frozen && typeof Effects !== "undefined") Effects.updateResonators(dt, true);
     return;
   }
   if (paused) return;                  // a menu must not cost the player a leak
@@ -5278,6 +5279,7 @@ function update(dt) {
   // spawn no bullets and are correctly silent here -- neither of them fires.
   var bulletsBefore = bullets.length;
 
+  Smasher.advanceResonatorWaves(dt, enemies);
   for (i = 0; i < towers.length; i++) {
     // A STUNNED tower does nothing at all this step -- and that includes its
     // cooldown, which is why this is a `continue` and not a flag passed into
@@ -6574,8 +6576,7 @@ function worldRenderState() {
 
   return {
     map: currentMap, paths: paths,
-    towers: towers, bullets: bullets,
-    enemies: typeof Effects === "undefined" ? enemies : Effects.renderEnemies(enemies),
+    towers: towers, enemies: enemies, bullets: bullets,
     // THE COMPOSED ENVIRONMENT, resolved once per frame, here. Both renderers
     // read this and neither reads EnvironmentCycle directly -- which is what
     // makes "2D and WebGL receive the same snapshot" a fact about the code
@@ -6732,9 +6733,8 @@ function draw() {
     t.showRange = (t === inspected || t === aimingTower);
     actors.push({ y: t.y, order: 0, actor: t });
   }
-  var visibleEnemies = typeof Effects === "undefined" ? enemies : Effects.renderEnemies(enemies);
-  for (i = 0; i < visibleEnemies.length; i++) {
-    actors.push({ y: visibleEnemies[i].pos.y, order: 1, actor: visibleEnemies[i] });
+  for (i = 0; i < enemies.length; i++) {
+    actors.push({ y: enemies[i].pos.y, order: 1, actor: enemies[i] });
   }
 
   // Back-to-front depth is the rule that makes an oblique camera believable:

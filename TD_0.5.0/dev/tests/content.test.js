@@ -3041,11 +3041,13 @@ test("a lone B5 smasher keeps its target slowed without a gap", function (t) {
   var lapses = 0;
   var started = false;
   for (var i = 0; i < 60 * 30; i++) {
-    s.update(1 / 60, h.game.enemies, h.game.bullets);
     e.update(1 / 60);
+    h.game.Smasher.advanceResonatorWaves(1 / 60, h.game.enemies);
+    s.update(1 / 60, h.game.enemies, h.game.bullets);
     if (e.slowTimer > 0) started = true;
     if (started && e.slowTimer <= 0) lapses++;
   }
+  t.ok(started, "a rising spike established the slow");
   t.eq(lapses, 0, "frames where the slow had lapsed");
   t.eq(e.slowMultiplier, 0.35, "still slowed at the end");
 });
@@ -3449,10 +3451,13 @@ test("B5 shares earthquake contact with a regular strike during sustained fire",
   var quakeHit = false;
   var dt = 1 / 120;
   for (var i = 0; i < 850; i++) {
-    if (s.update(dt, [target], [])) {
+    var before = target.health;
+    h.game.Smasher.advanceResonatorWaves(dt, [target]);
+    s.update(dt, [target], []);
+    if (target.health < before) {
       hitTimes.push(i * dt);
       if (hitTimes.length === 1) s.triggerQuake();
-      if (hitTimes.length === 2) quakeHit = target.stunTimer === 3 && s.quakeFlash === 1;
+      if (hitTimes.length === 2) quakeHit = target.stunTimer === 3 && s.quakeFlash > .9;
     }
   }
   t.ok(quakeHit, "the second regular hit shares contact with the quake");
@@ -3461,7 +3466,7 @@ test("B5 shares earthquake contact with a regular strike during sustained fire",
   t.near(hitTimes[2] - hitTimes[1], s.cooldownSeconds, dt + 1e-6, "the next strike stays on cadence");
 });
 
-test("B5 kill spikes delay the visible bodies in distance order", function (t) {
+test("B5 spikes apply damage in distance order and follow a moving target", function (t) {
   var h = harness.boot();
   h.run("cash = 100000");
   var s = placeSmasherBeside(h, SMASH_AT);
@@ -3473,20 +3478,28 @@ test("B5 kill spikes delay the visible bodies in distance order", function (t) {
     enemy.pos.y = s.y;
     return enemy;
   });
-  s.swing(victims, victims);
-  t.ok(victims.every(function (enemy) { return enemy.dead; }), "combat finishes on impact");
-  victims.forEach(function (enemy) { h.game.Effects.enemyKilled(enemy, 1); });
+  var collateral = h.spawnAt(SMASH_AT, 100);
+  collateral.pos.x = s.x + 44;
+  collateral.pos.y = s.y;
+  var targets = victims.concat(collateral);
+  s.swing(victims, targets);
+  t.ok(victims.every(function (enemy) { return !enemy.dead && enemy.health === 1; }),
+    "the slam leaves all three targets alive at their original health");
   var effects = h.game.Effects;
-  t.eq(effects.renderEnemies([]).length, 3, "the draw still shows all three bodies");
-  effects.update(.095);
-  t.eq(effects.renderEnemies([]).length, 2, "the nearest body disappears at contact");
-  t.eq(effects.renderEnemies([])[0].pos.x, s.x + 27, "the farther bodies remain visible");
-  t.eq(effects.worldState().popups.length, 0, "the shared reward waits for the wave");
-  effects.update(.105);
-  t.eq(effects.renderEnemies([]).length, 1, "the middle body disappears next");
-  effects.update(.105);
-  t.eq(effects.renderEnemies([]).length, 0, "the farthest body disappears last");
-  t.eq(effects.worldState().popups[0].text, "+3 mana", "one popup reports the full reward");
+  var advance = h.game.Smasher.advanceResonatorWaves;
+  advance(.04, targets);
+  t.ok(victims[2].dead && !victims[1].dead && !victims[0].dead, "nearest is struck first");
+  victims[1].pos.y += 8;
+  advance(.105, targets);
+  t.ok(victims[1].dead && !victims[0].dead, "middle target is struck once at its new position");
+  var impacts = effects.worldState().resonatorStrikes;
+  t.eq(impacts[1].y, victims[1].pos.y, "spike follows the moving target");
+  advance(.105, targets);
+  t.ok(victims[0].dead, "the farthest target is struck last");
+  t.eq(s.kills, 3, "the tower receives credit once per target");
+  t.eq(collateral.health, 100, "the chain-only target is waiting for its own spike");
+  advance(.105, targets);
+  t.eq(collateral.health, 85, "the chain-only spike delivers the existing 15 damage");
   effects.update(1);
   t.eq(effects.worldState().resonatorStrikes.length, 0, "all spikes retract");
 });

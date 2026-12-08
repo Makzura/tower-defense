@@ -28,7 +28,6 @@ var Effects = (function () {
   var popups = [];
   var aoeImpacts = [];
   var resonatorStrikes = [];
-  var RESONATOR_CONTACT = .09;
   var RESONATOR_LIFE = .31;
   var banner = null;        // { title, subtitle, timer }
   var baseFlash = 0;        // 0..1, red screen-edge pulse when the base is hit
@@ -414,22 +413,15 @@ var Effects = (function () {
   }
 
   function resonatorGrowth(strike) {
-    return Math.max(0, Math.min(1, strike.age / RESONATOR_CONTACT,
+    return Math.max(0, Math.min(1, strike.age / Smasher.RESONATOR_RISE,
       (RESONATOR_LIFE - strike.age) / .16));
   }
 
-  function updateResonators(dt) {
+  function updateResonators(dt, finishedRun) {
     for (var i = resonatorStrikes.length - 1; i >= 0; i--) {
       var strike = resonatorStrikes[i];
-      var before = strike.age;
-      strike.age += dt;
-      if (before < RESONATOR_CONTACT && strike.age >= RESONATOR_CONTACT) {
-        if (!strike.reward || strike.last) {
-          killPopup(strike.x, strike.y, strike.lift, strike.reward ? strike.reward.mana : strike.bounty);
-        }
-        strike.body = null;
-      }
-      if (strike.age >= RESONATOR_LIFE) resonatorStrikes.splice(i, 1);
+      if (strike.landed) strike.age += dt;
+      if (strike.age >= RESONATOR_LIFE || (finishedRun && !strike.landed)) resonatorStrikes.splice(i, 1);
     }
   }
 
@@ -446,8 +438,10 @@ var Effects = (function () {
   }
 
   function killPopup(x, y, lift, cashEarned) {
-    popups.push({ x: x, y: y - 18, text: "+" + cashEarned + " mana",
-      lift: lift, life: 0.9, maxLife: 0.9 });
+    var popup = { x: x, y: y - 18, text: "+" + cashEarned + " mana",
+      lift: lift, life: 0.9, maxLife: 0.9 };
+    popups.push(popup);
+    return popup;
   }
 
   return {
@@ -465,11 +459,10 @@ var Effects = (function () {
     resonatorGrowth: resonatorGrowth,
     drawResonators: drawResonators,
     updateResonators: updateResonators,
-    renderEnemies: function (enemies) {
-      if (!resonatorStrikes.length) return enemies;
-      return enemies.concat(resonatorStrikes.filter(function (strike) {
-        return strike.age < RESONATOR_CONTACT;
-      }).map(function (strike) { return strike.body; }));
+    riseResonator: function (enemy) {
+      var strike = { x: enemy.pos.x, y: enemy.pos.y, age: 0, landed: false };
+      resonatorStrikes.push(strike);
+      return strike;
     },
 
     reset: function () {
@@ -492,22 +485,14 @@ var Effects = (function () {
       // From the BODY, not from the ground under it. `visualBodyLift` is the
       // one place that knows how high a type is drawn.
       var lift = enemy.visualBodyLift ? enemy.visualBodyLift() : 0;
-      if (enemy.resonatorKill) {
-        // Keep a standing render-only body. The real enemy was already removed
-        // from combat and paid its bounty on the original damage tick.
-        var body = Object.create(enemy);
-        body.pos = { x: enemy.pos.x, y: enemy.pos.y };
-        body.dead = false;
-        body.health = 1;
-        body.flash = 0;
-        var reward = enemy.resonatorReward;
-        if (reward) reward.mana += cashEarned;
-        resonatorStrikes.push({ x: body.pos.x, y: body.pos.y, body: body,
-          age: -(enemy.resonatorDelay || 0), lift: lift, bounty: cashEarned,
-          reward: reward, last: enemy.resonatorLast });
+      var reward = enemy.resonatorReward;
+      if (reward) {
+        reward.mana += cashEarned;
+        if (!reward.popup) reward.popup = killPopup(enemy.pos.x, enemy.pos.y, lift, reward.mana);
+        else reward.popup.text = "+" + reward.mana + " mana";
         return;
       }
-      for (var i = 0; i < 10; i++) {
+      for (var i = 0; !enemy.resonatorKill && i < 10; i++) {
         spawnParticle(enemy.pos.x, enemy.pos.y, color, 90, 3, 0.5, lift);
       }
       killPopup(enemy.pos.x, enemy.pos.y, lift, cashEarned);

@@ -897,7 +897,6 @@ Smasher.prototype.recoveryProgress = function () {
 
 Smasher.prototype.swing = function (hits, enemies) {
   var dealt = 0;
-  var resonatorVictims = this.hasB5 ? [] : null;
 
   // Cosmetic only: the hammer has just landed, so start the shockwave and --
   // on a slowing Warbringer -- the magical weight it presses into the ground.
@@ -930,6 +929,11 @@ Smasher.prototype.swing = function (hits, enemies) {
       this.hasUpgrade("B3") ? "warbringer-ring" : "warbringer-swing",
       { arcRadians: this.arcRadians, aim: this.aim,
         fullCircle: this.fullCircle });
+  }
+
+  if (this.hasB5) {
+    this.scheduleResonatorWave(hits, enemies);
+    return 0;
   }
 
   for (var i = 0; i < hits.length; i++) {
@@ -967,7 +971,7 @@ Smasher.prototype.swing = function (hits, enemies) {
     if (this.fractureArmor > 0 && typeof e.armor === "number") {
       e.armor = Math.max(0, e.armor - this.fractureArmor);
     }
-    if (typeof Effects !== "undefined" && !(this.hasB5 && e.dead)) {
+    if (typeof Effects !== "undefined") {
       Effects.aoeImpact(e.pos.x, e.pos.y,
         Math.max(10, e.radiusPx() * 1.35), "warbringer-hit");
     }
@@ -977,25 +981,8 @@ Smasher.prototype.swing = function (hits, enemies) {
     // all slows everything it swings at. The condition it used to express is
     // now guaranteed by the line above rather than tested for.
     if (this.explodesOnKill && e.dead) {
-      dealt += this.explode(e, enemies, resonatorVictims);
+      dealt += this.explode(e, enemies);
     }
-  }
-
-  if (resonatorVictims && resonatorVictims.length > 1) {
-    var tower = this;
-    function distanceSquared(enemy) {
-      var dx = enemy.pos.x - tower.x, dy = enemy.pos.y - tower.y;
-      return dx * dx + dy * dy;
-    }
-    resonatorVictims.sort(function (a, b) { return distanceSquared(a) - distanceSquared(b); });
-    var last = resonatorVictims.length - 1;
-    var stagger = Math.min(.105, .69 / last);
-    var reward = { mana: 0 };
-    resonatorVictims.forEach(function (victim, index) {
-      victim.resonatorDelay = index * stagger;
-      victim.resonatorReward = reward;
-      victim.resonatorLast = index === last;
-    });
   }
 
   return dealt;
@@ -1027,7 +1014,7 @@ Smasher.prototype.swing = function (hits, enemies) {
 // walking down a column leaves the whole column slowed behind it. This reverses
 // the file's previous rule ("a blast is a consequence of a blow that already
 // landed, not a second swing"), deliberately and on instruction.
-Smasher.prototype.explode = function (origin, enemies, resonatorVictims) {
+Smasher.prototype.explode = function (origin, enemies) {
   // OFF THE INSTANCE, not the constant: Wide Fracture widens it by a fifth.
   var radiusPx = ul(this.explosionRadiusUl);
   var dealt = 0;
@@ -1037,16 +1024,9 @@ Smasher.prototype.explode = function (origin, enemies, resonatorVictims) {
 
   while (queue.length) {
     var source = queue.shift();
-    if (this.hasB5) {
-      if (!source.resonatorKill) {
-        source.resonatorKill = true;
-        if (resonatorVictims) resonatorVictims.push(source);
-      }
-    } else {
-      this.blasts.push({ x: source.pos.x, y: source.pos.y, life: 1 });
-      if (typeof Effects !== "undefined") {
-        Effects.aoeImpact(source.pos.x, source.pos.y, radiusPx, "warbringer-blast");
-      }
+    this.blasts.push({ x: source.pos.x, y: source.pos.y, life: 1 });
+    if (typeof Effects !== "undefined") {
+      Effects.aoeImpact(source.pos.x, source.pos.y, radiusPx, "warbringer-blast");
     }
 
     for (var i = 0; i < enemies.length; i++) {
@@ -1086,6 +1066,130 @@ Smasher.prototype.explode = function (origin, enemies, resonatorVictims) {
   }
 
   return dealt;
+};
+
+// A landed B5 swing schedules combat on the fixed step. Its victims stay in
+// the ordinary enemy list until their own spike connects.
+Smasher.resonatorWaves = [];
+Smasher.RESONATOR_RISE = .09;
+Smasher.RESONATOR_CONTACT = .04;
+Smasher.RESONATOR_LAST_HIT = .78;
+
+function resonatorDistanceSquared(a, b) {
+  var dx = a.x - b.x, dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
+
+Smasher.prototype.scheduleResonatorWave = function (hits, enemies) {
+  var tower = this;
+  var victims = Array.from(new Set(hits)).filter(function (enemy) {
+    return !enemy.dead && !enemy.leaked;
+  });
+  if (!victims.length) return;
+  victims.sort(function (a, b) {
+    return resonatorDistanceSquared(a.pos, tower) - resonatorDistanceSquared(b.pos, tower);
+  });
+  // Estimate the largest possible chain from the original impact positions.
+  // Reserve room in the timing budget for those links without queuing damage
+  // until an actual spike kills a body.
+  var radius = ul(this.explosionRadiusUl);
+  var reach = new Set(victims);
+  var frontier = victims.slice();
+  if (this.explodesOnKill) {
+    for (var j = 0; j < frontier.length; j++) {
+      var source = frontier[j];
+      enemies.forEach(function (enemy) {
+        if (enemy.dead || enemy.leaked || reach.has(enemy)) return;
+        if (resonatorDistanceSquared(enemy.pos, source.pos) <= radius * radius) {
+          reach.add(enemy);
+          frontier.push(enemy);
+        }
+      });
+    }
+  }
+  var spacing = Math.min(.105, (Smasher.RESONATOR_LAST_HIT - Smasher.RESONATOR_CONTACT) /
+    Math.max(1, reach.size - 1));
+  var wave = { tower: tower, elapsed: 0, spacing: spacing, radius: radius,
+    entries: new Map(), reward: { mana: 0, popup: null } };
+  victims.forEach(function (enemy, index) {
+    wave.entries.set(enemy, { direct: true, damage: tower.swingDamageAgainst(enemy),
+      due: Smasher.RESONATOR_CONTACT + index * spacing });
+  });
+  Smasher.resonatorWaves.push(wave);
+  Smasher.updateResonatorVisuals(wave);
+};
+
+Smasher.updateResonatorVisuals = function (wave) {
+  if (typeof Effects === "undefined") return;
+  wave.entries.forEach(function (entry, enemy) {
+    if (entry.resolved || enemy.dead || enemy.leaked) return;
+    if (!entry.visual && entry.due - wave.elapsed <= Smasher.RESONATOR_CONTACT + 1e-8) {
+      entry.visual = Effects.riseResonator(enemy);
+    }
+    if (entry.visual) {
+      entry.visual.x = enemy.pos.x;
+      entry.visual.y = enemy.pos.y;
+      entry.visual.age = Math.max(0, Smasher.RESONATOR_CONTACT - entry.due + wave.elapsed);
+    }
+  });
+};
+
+Smasher.advanceResonatorWaves = function (dt, enemies) {
+  if (!Smasher.resonatorWaves.length) return;
+  Smasher.resonatorWaves = Smasher.resonatorWaves.filter(function (wave) {
+    wave.elapsed += dt;
+    var tower = wave.tower;
+    wave.entries.forEach(function (entry, enemy) {
+      if (entry.resolved) return;
+      if (enemy.dead || enemy.leaked) {
+        entry.resolved = true;
+        if (entry.visual) entry.visual.age = 1;
+        return;
+      }
+      if (entry.due > wave.elapsed + 1e-8) return;
+      entry.resolved = true;
+      if (!entry.visual && typeof Effects !== "undefined") entry.visual = Effects.riseResonator(enemy);
+      if (entry.visual) {
+        entry.visual.age = Smasher.RESONATOR_CONTACT;
+        entry.visual.x = enemy.pos.x;
+        entry.visual.y = enemy.pos.y;
+        entry.visual.landed = true;
+      }
+      if (tower.slow) enemy.applySlow(tower.slow.strength, tower.slowSeconds());
+      TowerScore.apply(tower, enemy, entry.damage, 0, 0, "aoe");
+      if (entry.direct && tower.fractureArmor > 0 && typeof enemy.armor === "number") {
+        enemy.armor = Math.max(0, enemy.armor - tower.fractureArmor);
+      }
+      if (!enemy.dead) return;
+      enemy.resonatorKill = true;
+      enemy.resonatorReward = wave.reward;
+      if (!tower.explodesOnKill) return;
+      var neighbors = enemies.filter(function (other) {
+        return !other.dead && !other.leaked &&
+          resonatorDistanceSquared(other.pos, enemy.pos) <= wave.radius * wave.radius;
+      });
+      neighbors.sort(function (a, b) {
+        return resonatorDistanceSquared(a.pos, enemy.pos) - resonatorDistanceSquared(b.pos, enemy.pos);
+      });
+      var lastDue = entry.due;
+      wave.entries.forEach(function (other) { lastDue = Math.max(lastDue, other.due); });
+      neighbors.forEach(function (other) {
+        var next = wave.entries.get(other);
+        var damage = tower.explosionDamage * tower.matchupMult(other);
+        // Earlier links can feed a pending spike. Each victim is struck at
+        // most once per wave, even when several links overlap its position.
+        if (next) {
+          if (!next.resolved) next.damage += damage;
+          return;
+        }
+        lastDue = Math.max(wave.elapsed + Smasher.RESONATOR_CONTACT,
+          Math.min(Smasher.RESONATOR_LAST_HIT, lastDue + wave.spacing));
+        wave.entries.set(other, { direct: false, damage: damage, due: lastDue });
+      });
+    });
+    Smasher.updateResonatorVisuals(wave);
+    return Array.from(wave.entries.values()).some(function (entry) { return !entry.resolved; });
+  });
 };
 
 // --- B5: the earthquake -----------------------------------------------------
