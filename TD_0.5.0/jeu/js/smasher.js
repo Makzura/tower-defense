@@ -104,16 +104,14 @@ function Smasher(x, y, path) {
   // angle. It stores presentation geometry, never gameplay state.
   this.pathAImpact = null;
 
-  // B5's earthquake. The cooldown is REAL state the simulation reads (see
-  // triggerQuake); `hop` and `quakeFlash` beside it are the two cosmetic
-  // frames it leaves behind, decayed in fadeBlasts and read only by draw().
-  //
-  // Starts at ZERO, so a Warbringer that has just bought B5 can use it
-  // immediately -- the tower is the purchase, and making an $800 tier wait 20
-  // seconds to prove it exists is a worse first impression than it is a
-  // balance lever.
+  // B5 starts ready. Casting reserves the cooldown while the collar winds up.
   this.quakeCooldown = 0;
-  this.hop = 0;
+  this.quakeQueued = false;
+  this.quakeWindup = 0;
+  this.quakeWindupDuration = 0;
+  this.quakeSharesSwing = false;
+  this.quakeRecovery = 0;
+  this.resonatorStrikes = [];
   this.quakeFlash = 0;
 
   this.recalcStats();
@@ -219,6 +217,9 @@ Smasher.QUAKE_SLOW = { strength: 0.6, seconds: 5 };
 // up into something you SAVE, which is a better shape for the only map-wide
 // effect in the game.
 Smasher.QUAKE_COOLDOWN_SECONDS = 45;
+Smasher.QUAKE_WINDUP_SECONDS = 1.18;
+Smasher.QUAKE_RECOVERY_SECONDS = 0.52;
+Smasher.RESONATOR_SECONDS = 0.65;
 
 // The upgrade table, as data. recalcStats() folds these together, so adding a
 // row here is the whole job of adding an upgrade.
@@ -777,7 +778,8 @@ Smasher.prototype.update = function (dt, enemies, bullets) {
   // Carry at most this update's leftover time across the cooldown boundary.
   // Time spent waiting for a visible target never accumulates.
   var readyTime = 0;
-  if (this.cooldown > 0) {
+  var wasCooling = this.cooldown > 0;
+  if (wasCooling) {
     this.cooldown -= dt;
     readyTime = Math.max(0, -this.cooldown);
     this.cooldown = Math.max(0, this.cooldown);
@@ -794,7 +796,7 @@ Smasher.prototype.update = function (dt, enemies, bullets) {
   // as the Sniper nuke and Rifleman recruits. The debug panel can therefore
   // turn it on without inventing a special background timer of its own.
   if (AutoAbility.isOn(this, "ability") && this.quakeReady()) {
-    this.triggerQuake(enemies);
+    this.triggerQuake();
   }
 
   // Facing still tracks a target at A4+ even though a full circle ignores it.
@@ -802,6 +804,33 @@ Smasher.prototype.update = function (dt, enemies, bullets) {
   var facing = this.facingTarget(enemies);
   if (facing) {
     this.aim = Math.atan2(facing.pos.y - this.y, facing.pos.x - this.x);
+  }
+
+  if (this.quakeWindup > 0) {
+    this.quakeWindup -= dt;
+    if (this.quakeWindup > 0) return 0;
+    var quakeOvershoot = this.quakeWindup;
+    this.quakeWindup = 0;
+    this.landQuake(enemies);
+    if (!this.quakeSharesSwing) return 0;
+    this.quakeSharesSwing = false;
+    this.cooldown = Math.max(0, this.cooldownSeconds - this.swingSeconds() + quakeOvershoot);
+    return this.swing(this.enemiesInZone(enemies), enemies);
+  }
+  if (this.quakeRecovery > 0) return 0;
+  if (this.quakeQueued && this.windup <= 0 && this.recovery <= 0) {
+    var strikeDue = this.cooldown + this.swingSeconds();
+    var readyTarget = this.sightedIn(this.enemiesInZone(enemies));
+    // During sustained fire, use the next regular strike's impact beat. The
+    // extra anticipation fits in the preceding cooldown, so no hit is lost.
+    var share = readyTarget && this.cooldown > 0 && strikeDue <= Smasher.QUAKE_WINDUP_SECONDS;
+    if (share || !readyTarget || (this.cooldown <= 0 && !wasCooling)) {
+      this.quakeQueued = false;
+      this.quakeSharesSwing = share;
+      this.quakeWindup = share ? strikeDue : Smasher.QUAKE_WINDUP_SECONDS;
+      this.quakeWindupDuration = this.quakeWindup;
+      return 0;
+    }
   }
 
   // THE HAMMER HAS TO GO UP BEFORE IT COMES DOWN.
@@ -862,7 +891,10 @@ Smasher.prototype.swingSeconds = function () {
 
 Smasher.prototype.recoveryProgress = function () {
   if (this.recovery <= 0 || this.recoveryDuration <= 0) return null;
-  return Math.max(0, Math.min(1, 1 - this.recovery / this.recoveryDuration));
+  var progress = 1 - this.recovery / this.recoveryDuration;
+  // Keep the head down briefly, then recover within the same attack window.
+  if (this.hasA5) return Math.max(0, (progress - .18) / .82);
+  return progress;
 };
 
 Smasher.prototype.swing = function (hits, enemies) {
@@ -875,6 +907,9 @@ Smasher.prototype.swing = function (hits, enemies) {
   this.slam = 1;
   this.recoveryDuration = Math.min(this.attackMotion()[1], this.cooldown);
   this.recovery = this.recoveryDuration;
+  if (this.hasA5 && typeof Effects !== "undefined" && Effects.heavySlam) {
+    Effects.heavySlam(this.x + 43, this.y);
+  }
   if (this.slow) this.weight = 1;
   if (this.hasA1) {
     this.pathAImpact = {
@@ -933,7 +968,7 @@ Smasher.prototype.swing = function (hits, enemies) {
     if (this.fractureArmor > 0 && typeof e.armor === "number") {
       e.armor = Math.max(0, e.armor - this.fractureArmor);
     }
-    if (typeof Effects !== "undefined") {
+    if (typeof Effects !== "undefined" && !(this.hasB5 && e.dead)) {
       Effects.aoeImpact(e.pos.x, e.pos.y,
         Math.max(10, e.radiusPx() * 1.35), "warbringer-hit");
     }
@@ -986,9 +1021,17 @@ Smasher.prototype.explode = function (origin, enemies) {
 
   while (queue.length) {
     var source = queue.shift();
-    this.blasts.push({ x: source.pos.x, y: source.pos.y, life: 1 });
-    if (typeof Effects !== "undefined") {
-      Effects.aoeImpact(source.pos.x, source.pos.y, radiusPx, "warbringer-blast");
+    if (this.hasB5) {
+      if (!source.resonatorKill) {
+        source.resonatorKill = true;
+        if (this.resonatorStrikes.length === 12) this.resonatorStrikes.shift();
+        this.resonatorStrikes.push({ x: source.pos.x, y: source.pos.y, life: Smasher.RESONATOR_SECONDS });
+      }
+    } else {
+      this.blasts.push({ x: source.pos.x, y: source.pos.y, life: 1 });
+      if (typeof Effects !== "undefined") {
+        Effects.aoeImpact(source.pos.x, source.pos.y, radiusPx, "warbringer-blast");
+      }
     }
 
     for (var i = 0; i < enemies.length; i++) {
@@ -1036,7 +1079,7 @@ Smasher.prototype.quakeReady = function () {
   return this.hasQuake && this.quakeCooldown <= 0;
 };
 
-// Jump, and stop the whole map.
+// Reserve the ability on press. The stun, slow and fissures begin at contact.
 //
 // Returns { ok, reason } so the panel can say why nothing happened, the same
 // shape the Longshot's active ability returns.
@@ -1056,31 +1099,31 @@ Smasher.prototype.quakeReady = function () {
 // enemies on the map" says. Something that walks in during the aftermath walks
 // in at full speed; the ability is a punishment for what is already on the
 // board, not a field the wave has to cross.
-Smasher.prototype.triggerQuake = function (enemies) {
+Smasher.prototype.triggerQuake = function () {
   if (!this.hasQuake) return { ok: false, reason: "needs B5" };
   if (this.quakeCooldown > 0) {
     return { ok: false, reason: "ready in " + this.quakeCooldown.toFixed(1) + "s" };
   }
 
   this.quakeCooldown = Smasher.QUAKE_COOLDOWN_SECONDS;
-  this.hop = 1;
+  this.quakeQueued = true;
+  return { ok: true };
+};
+
+Smasher.prototype.landQuake = function (enemies) {
+  this.quakeRecovery = Smasher.QUAKE_RECOVERY_SECONDS;
   this.quakeFlash = 1;
   if (typeof Effects !== "undefined" && Effects.earthquake) {
     Effects.earthquake(this.x, this.y);
   }
 
   var slowSeconds = Smasher.QUAKE_STUN_SECONDS + Smasher.QUAKE_SLOW.seconds;
-  var caught = 0;
-
   for (var i = 0; i < enemies.length; i++) {
     var e = enemies[i];
     if (e.dead || e.leaked) continue;
     e.applyStun(Smasher.QUAKE_STUN_SECONDS);
     e.applySlow(Smasher.QUAKE_SLOW.strength, slowSeconds);
-    caught++;
   }
-
-  return { ok: true, caught: caught };
 };
 
 // Ages every cosmetic remnant a swing leaves behind. Called first thing in
@@ -1102,10 +1145,12 @@ Smasher.prototype.fadeBlasts = function (dt) {
     if (this.pathAImpact.life <= 0) this.pathAImpact = null;
   }
 
-  // The earthquake's two frames: the machine's hop (fast, it lands and the
-  // ground goes) and the rings rolling out over the whole map (slow, because
-  // the effect they announce lasts eight seconds).
-  if (this.hop > 0) this.hop = Math.max(0, this.hop - dt * 2.2);
+  // The camera and collar settle as the quake rings travel outward.
+  this.quakeRecovery = Math.max(0, this.quakeRecovery - dt);
+  for (var stake = this.resonatorStrikes.length - 1; stake >= 0; stake--) {
+    this.resonatorStrikes[stake].life -= dt;
+    if (this.resonatorStrikes[stake].life <= 0) this.resonatorStrikes.splice(stake, 1);
+  }
   if (this.quakeFlash > 0) this.quakeFlash = Math.max(0, this.quakeFlash - dt * 0.8);
 };
 
@@ -1481,6 +1526,19 @@ Smasher.prototype.draw = function (ctx) {
   }
 
   this.drawBody(ctx, rgb, swing);
+  this.resonatorStrikes.forEach(function (stake) {
+    var growth = Smasher.resonatorGrowth(stake);
+    var height = 22 * growth;
+    ctx.fillStyle = "#294e54";
+    ctx.fillRect(stake.x - 3, stake.y - height, 6, height);
+    ctx.fillStyle = "#9ff9dd";
+    ctx.fillRect(stake.x - 3, stake.y - height, 6, 2 * growth);
+  });
+};
+
+Smasher.resonatorGrowth = function (stake) {
+  var age = 1 - stake.life / Smasher.RESONATOR_SECONDS;
+  return Math.max(0, Math.min(1, age / .17, (1 - age) / .52));
 };
 
 Smasher.prototype.drawHammerEcho = function (ctx, half, heat, progress, alpha) {
@@ -1532,8 +1590,8 @@ Smasher.prototype.drawBody = function (ctx, rgb, swing) {
   // and the footprint it is inscribed in is untouched: what collides and what
   // you click are exactly where they were, which is the rule the whole body
   // is drawn under.
-  if (this.hop > 0) {
-    var lift = Math.sin(this.hop * Math.PI);        // 0 -> 1 -> 0 over the hop
+  if (this.quakeWindup > 0) {
+    var lift = Math.sin(this.quakeWindup / Smasher.QUAKE_WINDUP_SECONDS * Math.PI);        // 0 -> 1 -> 0 over the hop
     ctx.beginPath();
     ctx.ellipse(this.x + 4 * lift, this.y + 6 * lift,
       half * 0.9, half * 0.5, 0, 0, Math.PI * 2);
@@ -1891,12 +1949,9 @@ Smasher.prototype.performAction = function (id, context) {
   if (auto) return auto;
 
   if (id === "ability") {
-    // The enemy list comes in through the panel's context, like every other
-    // action's world access -- see the note on worldContext in game.js. The
-    // ability spends no cash, so nothing else in the context is touched.
-    var outcome = this.triggerQuake(context.enemies);
+    var outcome = this.triggerQuake();
     if (!outcome.ok) return outcome.reason;
-    return "earthquake — " + outcome.caught + " caught";
+    return "earthquake winding up";
   }
 
   if (id !== "upgradeA" && id !== "upgradeB") return null;

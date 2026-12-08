@@ -3335,7 +3335,9 @@ test("the earthquake stops the whole map, then leaves it slowed", function (t) {
 
   var fired = s.triggerQuake(h.game.enemies);
   t.eq(fired.ok, true, "it fires");
-  t.eq(fired.caught, 4, "and catches every living body on the map");
+  s.update(1 / 60, h.game.enemies, []);
+  t.eq(mid.stunTimer, 0, "the wind-up leaves enemies moving");
+  s.update(h.game.Smasher.QUAKE_WINDUP_SECONDS, h.game.enemies, []);
 
   bodies.forEach(function (e, i) {
     t.eq(e.stunTimer, 3, "body " + i + " is stunned for 3 s");
@@ -3404,6 +3406,8 @@ test("a body that walks in after the quake is not caught", function (t) {
   var caught = h.spawnAt(1500, 500);
   s.triggerQuake(h.game.enemies);
 
+  s.update(1 / 60, h.game.enemies, []);
+  s.update(h.game.Smasher.QUAKE_WINDUP_SECONDS, h.game.enemies, []);
   var latecomer = h.spawnAt(1400, 500);
   t.eq(caught.stunTimer, 3, "the one that was there is stunned");
   t.eq(latecomer.stunTimer, 0, "the one that arrived after is not");
@@ -3428,8 +3432,33 @@ test("the earthquake fires through performAction, like every other ability", fun
   t.eq(action.enabled, true, "and is live");
 
   var message = s.performAction("ability", { enemies: h.game.enemies });
-  t.eq(message, "earthquake — 1 caught", "it reports what it did");
+  t.eq(message, "earthquake winding up", "it reports the wind-up");
+  s.update(1 / 60, h.game.enemies, []);
+  s.update(h.game.Smasher.QUAKE_WINDUP_SECONDS, h.game.enemies, []);
   t.eq(e.stunTimer, 3, "and the enemy is stunned");
+});
+
+test("B5 shares earthquake contact with a regular strike during sustained fire", function (t) {
+  var h = harness.boot();
+  h.run("cash = 100000");
+  var s = placeSmasherBeside(h, SMASH_AT);
+  ["B1", "B2", "B3", "B4", "B5"].forEach(function (id) { h.run("buyUpgrade(towers[0], '" + id + "')"); });
+  h.run("enemies = []");
+  var target = h.spawnAt(SMASH_AT, 100000);
+  var hitTimes = [];
+  var quakeHit = false;
+  var dt = 1 / 120;
+  for (var i = 0; i < 850; i++) {
+    if (s.update(dt, [target], [])) {
+      hitTimes.push(i * dt);
+      if (hitTimes.length === 1) s.triggerQuake();
+      if (hitTimes.length === 2) quakeHit = target.stunTimer === 3 && s.quakeFlash === 1;
+    }
+  }
+  t.ok(quakeHit, "the second regular hit shares contact with the quake");
+  t.ok(hitTimes.length >= 3, "the tower continues to swing");
+  t.near(hitTimes[1] - hitTimes[0], s.cooldownSeconds, dt + 1e-6, "the quake does not delay a scheduled strike");
+  t.near(hitTimes[2] - hitTimes[1], s.cooldownSeconds, dt + 1e-6, "the next strike stays on cadence");
 });
 
 // Enemy-side. A stun is a MOVEMENT stun and the longest one wins, the same
@@ -9564,7 +9593,10 @@ test("the earthquake kicks the world camera and cracks the floor briefly", funct
 
   t.eq(s.triggerQuake(h.game.enemies).ok, true, "a successful quake starts");
   t.eq(s.triggerQuake(h.game.enemies).ok, false, "a cooldown press is refused");
-  t.eq(h.game.quakeVisualCalls, 1, "only the successful cast starts its visuals");
+  t.eq(h.game.quakeVisualCalls, 0, "the fissures wait for impact");
+  s.update(1 / 60, h.game.enemies, []);
+  s.update(h.game.Smasher.QUAKE_WINDUP_SECONDS, h.game.enemies, []);
+  t.eq(h.game.quakeVisualCalls, 1, "contact starts the fissures exactly once");
 
   var translated = h.run(
     "(function () {" +
@@ -9630,6 +9662,8 @@ test("the earthquake kicks the world camera and cracks the floor briefly", funct
   var stillCaught = noEffects.spawnAt(900, 100);
   t.eq(plain.triggerQuake(noEffects.game.enemies).ok, true,
     "the ability still fires when the presentation layer is absent");
+  plain.update(1 / 60, noEffects.game.enemies, []);
+  plain.update(noEffects.game.Smasher.QUAKE_WINDUP_SECONDS, noEffects.game.enemies, []);
   t.eq(stillCaught.stunTimer, 3, "and its gameplay result is unchanged");
   noEffects.draw();
   t.ok(true, "an Effects-free frame still draws");

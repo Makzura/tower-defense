@@ -2615,11 +2615,14 @@ var World3D = (function () {
             frame = slamBand[0] + slamBand[1] - 1;
           }
         }
-        // The earthquake uses the same keyed drop-collar pose strip as the
-        // stake's regular strike, driven by the ability clock.
-        if (slamBand && model === "warbringer-b5" && t.hop > 0 &&
-            m.groups.some(function (group) { return group.name === "collar"; })) {
-          frame = warbringerAttackFrame(slamBand, 1 - t.hop);
+        if (slamBand && model === "warbringer-b5") {
+          if (t.quakeWindup > 0) {
+            frame = warbringerAttackFrame(slamBand, 1 - t.quakeWindup / t.quakeWindupDuration);
+          } else if (t.quakeRecovery > 0) {
+            var quakeReturn = 1 - t.quakeRecovery / Smasher.QUAKE_RECOVERY_SECONDS;
+            var returnBand = warbringerBand(m, "recover", null);
+            frame = returnBand ? warbringerAttackFrame(returnBand, quakeReturn) : slamBand[0] + slamBand[1] - 1;
+          }
         }
         // THE WEAPON IS THE CHARGE EFFECT.
         //
@@ -2660,8 +2663,10 @@ var World3D = (function () {
         // Rigid models can have a bind-pose origin below their resting boots.
         // Anchor the authored rest pose to the board for every attack frame.
         tz -= m.restGround * m.unitsToPx * actorScale;
+        var b5Resonators = model === "warbringer-b5";
         drawActor(model, t.x + kx, t.y + ky, drawYaw, actorScale, tz, frame,
-          farmAimOverride(m, t));
+          farmAimOverride(m, t), null, b5Resonators ? withoutRingStake : null);
+        if (b5Resonators) drawRingStakes(m, t, tz);
         if (slamBand && swing > 0 && typeof t.hammerEchoProgresses === "function") {
           var echoes = t.hammerEchoProgresses(swing);
           for (var echo = 0; echo < echoes.length; echo++) {
@@ -3746,6 +3751,61 @@ var World3D = (function () {
   }
 
   function isHaft(name) { return name === "haft"; }
+
+  function withoutRingStake(name) {
+    return name.indexOf("ring_stake_") !== 0;
+  }
+
+  var ringStakeCenters = new WeakMap();
+  function drawRingStakes(model, tower, ground) {
+    var stakes = ringStakeCenters.get(model);
+    if (!stakes) {
+      stakes = model.groups.filter(function (group) {
+        return !withoutRingStake(group.name);
+      }).map(function (group) {
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (var i = group.first * 3; i < (group.first + group.count) * 3; i += 3) {
+          var x = model.positions[i], y = model.positions[i + 1];
+          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+        return { group: group, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+      });
+      ringStakeCenters.set(model, stakes);
+    }
+    var scale = model.unitsToPx * model.actorScale;
+    var active = new Map();
+    tower.resonatorStrikes.forEach(function (strike) {
+      var nearest = null, best = Infinity;
+      stakes.forEach(function (stake) {
+        if (active.has(stake)) return;
+        var dx = tower.x + stake.x * scale - strike.x;
+        var dy = tower.y + stake.y * scale - strike.y;
+        var d = dx * dx + dy * dy;
+        if (d < best) { nearest = stake; best = d; }
+      });
+      if (nearest) active.set(nearest, strike);
+    });
+    renderer.bind(model.gpu);
+    stakes.forEach(function (stake) {
+      var strike = active.get(stake);
+      var x = tower.x, y = tower.y, lift = ground, stretch = 1;
+      if (strike) {
+        var growth = Smasher.resonatorGrowth(strike);
+        if (growth > 0) {
+          var baseX = tower.x + stake.x * scale;
+          var baseY = tower.y + stake.y * scale;
+          x += strike.x - baseX;
+          y += strike.y - baseY;
+          lift = groundHeightAt(strike.x, strike.y) - 12 * (1 - growth);
+          stretch = 1 + 2.4 * growth;
+        }
+      }
+      GLMath.modelYaw(fixedMat, x, y, lift, 0, scale);
+      fixedMat[10] *= stretch;
+      renderer.drawRange(fixedMat, stake.group.first, stake.group.count);
+    });
+  }
 
   // `only` restricts the draw to named groups, for camo veils and hammer echoes.
   function drawActor(model, x, y, yaw, scale, lift, frame, overrides, tilt, only) {

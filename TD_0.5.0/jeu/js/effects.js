@@ -29,6 +29,7 @@ var Effects = (function () {
   var aoeImpacts = [];
   var banner = null;        // { title, subtitle, timer }
   var baseFlash = 0;        // 0..1, red screen-edge pulse when the base is hit
+  var slamShake = 0;
   var quakeShake = 0;       // seconds left in the camera kick
   var quakeCracks = [];     // floor-only fissures, each with a short lifetime
 
@@ -228,8 +229,18 @@ var Effects = (function () {
     }
   }
 
+  function heavySlam(x, y) {
+    slamShake = .18;
+    for (var i = 0; i < 10; i++) spawnParticle(x, y, "202,162,112", 105, 3, .46);
+  }
+
   function quakeOffset() {
-    if (quakeShake <= 0) return null;
+    if (quakeShake <= 0) {
+      if (slamShake <= 0) return null;
+      var strength = slamShake / .18;
+      return { x: Math.sin(slamShake * 91) * 2 * strength,
+        y: Math.cos(slamShake * 79) * 3 * strength };
+    }
 
     // Two mismatched frequencies avoid a smooth circular wobble. The envelope
     // falls to zero quickly, so the battlefield snaps back rather than drifts.
@@ -417,6 +428,7 @@ var Effects = (function () {
       banner = null;
       baseFlash = 0;
       quakeShake = 0;
+      slamShake = 0;
       quakeCracks = [];
     },
 
@@ -428,7 +440,7 @@ var Effects = (function () {
       // From the BODY, not from the ground under it. `visualBodyLift` is the
       // one place that knows how high a type is drawn.
       var lift = enemy.visualBodyLift ? enemy.visualBodyLift() : 0;
-      for (var i = 0; i < 10; i++) {
+      for (var i = 0; !enemy.resonatorKill && i < 10; i++) {
         spawnParticle(enemy.pos.x, enemy.pos.y, color, 90, 3, 0.5, lift);
       }
       popups.push({
@@ -523,6 +535,7 @@ var Effects = (function () {
     },
 
     earthquake: earthquake,
+    heavySlam: heavySlam,
     quakeOffset: quakeOffset,
     beginWorld: beginWorld,
     aoeImpact: aoeImpact,
@@ -557,6 +570,7 @@ var Effects = (function () {
 
       if (baseFlash > 0) baseFlash = Math.max(0, baseFlash - dt * 1.6);
 
+      if (slamShake > 0) slamShake = Math.max(0, slamShake - dt);
       if (quakeShake > 0) quakeShake = Math.max(0, quakeShake - dt);
       for (i = quakeCracks.length - 1; i >= 0; i--) {
         quakeCracks[i].life -= dt;
