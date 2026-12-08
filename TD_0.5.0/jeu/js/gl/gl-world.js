@@ -3756,54 +3756,45 @@ var World3D = (function () {
     return name.indexOf("ring_stake_") !== 0;
   }
 
-  var ringStakeCenters = new WeakMap();
+  var ringStakeMeshes = new WeakMap();
   function drawRingStakes(model, tower, ground) {
-    var stakes = ringStakeCenters.get(model);
-    if (!stakes) {
-      stakes = model.groups.filter(function (group) {
+    var ring = ringStakeMeshes.get(model);
+    if (!ring) {
+      var groups = model.groups.filter(function (group) {
         return !withoutRingStake(group.name);
-      }).map(function (group) {
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (var i = group.first * 3; i < (group.first + group.count) * 3; i += 3) {
-          var x = model.positions[i], y = model.positions[i + 1];
-          minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-          minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-        }
-        return { group: group, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
       });
-      ringStakeCenters.set(model, stakes);
+      if (!groups.length) return;
+      var spike = groups[0];
+      var minX = Infinity, minY = Infinity, minZ = Infinity;
+      var maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (var i = spike.first * 3; i < (spike.first + spike.count) * 3; i += 3) {
+        var x = model.positions[i], y = model.positions[i + 1], z = model.positions[i + 2];
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+      }
+      ring = { groups: groups, spike: spike, x: (minX + maxX) / 2,
+        y: (minY + maxY) / 2, minZ: minZ, maxZ: maxZ };
+      ringStakeMeshes.set(model, ring);
     }
     var scale = model.unitsToPx * model.actorScale;
-    var active = new Map();
-    tower.resonatorStrikes.forEach(function (strike) {
-      var nearest = null, best = Infinity;
-      stakes.forEach(function (stake) {
-        if (active.has(stake)) return;
-        var dx = tower.x + stake.x * scale - strike.x;
-        var dy = tower.y + stake.y * scale - strike.y;
-        var d = dx * dx + dy * dy;
-        if (d < best) { nearest = stake; best = d; }
-      });
-      if (nearest) active.set(nearest, strike);
-    });
     renderer.bind(model.gpu);
-    stakes.forEach(function (stake) {
-      var strike = active.get(stake);
-      var x = tower.x, y = tower.y, lift = ground, stretch = 1;
-      if (strike) {
-        var growth = Smasher.resonatorGrowth(strike);
-        if (growth > 0) {
-          var baseX = tower.x + stake.x * scale;
-          var baseY = tower.y + stake.y * scale;
-          x += strike.x - baseX;
-          y += strike.y - baseY;
-          lift = groundHeightAt(strike.x, strike.y) - 12 * (1 - growth);
-          stretch = 1 + 2.4 * growth;
-        }
-      }
-      GLMath.modelYaw(fixedMat, x, y, lift, 0, scale);
+    GLMath.modelYaw(fixedMat, tower.x, tower.y, ground, 0, scale);
+    ring.groups.forEach(function (group) {
+      renderer.drawRange(fixedMat, group.first, group.count);
+    });
+
+    // Reuse the stake geometry for a separate, vertically retracting spike.
+    // The model's original ring remains on the tile throughout each kill.
+    tower.resonatorStrikes.forEach(function (strike) {
+      var growth = Smasher.resonatorGrowth(strike);
+      if (growth <= 0) return;
+      var stretch = 3.4;
+      var buriedTo = ring.maxZ - (ring.maxZ - ring.minZ) * growth;
+      GLMath.modelYaw(fixedMat, strike.x - ring.x * scale, strike.y - ring.y * scale,
+        groundHeightAt(strike.x, strike.y) - buriedTo * scale * stretch, 0, scale);
       fixedMat[10] *= stretch;
-      renderer.drawRange(fixedMat, stake.group.first, stake.group.count);
+      renderer.drawRange(fixedMat, ring.spike.first, ring.spike.count);
     });
   }
 

@@ -1024,7 +1024,6 @@ Smasher.prototype.explode = function (origin, enemies) {
     if (this.hasB5) {
       if (!source.resonatorKill) {
         source.resonatorKill = true;
-        if (this.resonatorStrikes.length === 12) this.resonatorStrikes.shift();
         this.resonatorStrikes.push({ x: source.pos.x, y: source.pos.y, life: Smasher.RESONATOR_SECONDS });
       }
     } else {
