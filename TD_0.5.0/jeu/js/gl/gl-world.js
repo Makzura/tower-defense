@@ -2663,10 +2663,8 @@ var World3D = (function () {
         // Rigid models can have a bind-pose origin below their resting boots.
         // Anchor the authored rest pose to the board for every attack frame.
         tz -= m.restGround * m.unitsToPx * actorScale;
-        var b5Resonators = model === "warbringer-b5";
         drawActor(model, t.x + kx, t.y + ky, drawYaw, actorScale, tz, frame,
-          farmAimOverride(m, t), null, b5Resonators ? withoutRingStake : null);
-        if (b5Resonators) drawRingStakes(m, t, tz);
+          farmAimOverride(m, t), null, model === "warbringer-b5" ? withoutResonatorTemplate : null);
         if (slamBand && swing > 0 && typeof t.hammerEchoProgresses === "function") {
           var echoes = t.hammerEchoProgresses(swing);
           for (var echo = 0; echo < echoes.length; echo++) {
@@ -3756,19 +3754,19 @@ var World3D = (function () {
 
   function isHaft(name) { return name === "haft"; }
 
-  function withoutRingStake(name) {
+  function withoutResonatorTemplate(name) {
     return name.indexOf("ring_stake_") !== 0;
   }
 
-  var ringStakeMeshes = new WeakMap();
+  var resonatorMeshes = new WeakMap();
   function resonatorMesh(model) {
-    var ring = ringStakeMeshes.get(model);
+    var ring = resonatorMeshes.get(model);
     if (!ring) {
-      var groups = model.groups.filter(function (group) {
-        return !withoutRingStake(group.name);
+      // The tower never draws this group. It supplies the existing kill spike mesh.
+      var spike = model.groups.find(function (group) {
+        return !withoutResonatorTemplate(group.name);
       });
-      if (!groups.length) return;
-      var spike = groups[0];
+      if (!spike) return;
       var minX = Infinity, minY = Infinity, minZ = Infinity;
       var maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
       for (var i = spike.first * 3; i < (spike.first + spike.count) * 3; i += 3) {
@@ -3777,22 +3775,11 @@ var World3D = (function () {
         minY = Math.min(minY, y); maxY = Math.max(maxY, y);
         minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
       }
-      ring = { groups: groups, spike: spike, x: (minX + maxX) / 2,
+      ring = { spike: spike, x: (minX + maxX) / 2,
         y: (minY + maxY) / 2, minZ: minZ, maxZ: maxZ };
-      ringStakeMeshes.set(model, ring);
+      resonatorMeshes.set(model, ring);
     }
     return ring;
-  }
-
-  function drawRingStakes(model, tower, ground) {
-    var ring = resonatorMesh(model);
-    if (!ring) return;
-    var scale = model.unitsToPx * model.actorScale;
-    renderer.bind(model.gpu);
-    GLMath.modelYaw(fixedMat, tower.x, tower.y, ground, 0, scale);
-    ring.groups.forEach(function (group) {
-      renderer.drawRange(fixedMat, group.first, group.count);
-    });
   }
 
   function drawResonatorStrikes(strikes) {
