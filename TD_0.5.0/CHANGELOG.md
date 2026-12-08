@@ -13,6 +13,13 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-08 — Made Dinomech's two attacks visible.**
+
+Dinomech faces the tower it chose and fires a laser from its open jaw.
+The forward stomp shows its landing radius before takeoff, then deals
+damage when the feet touch down. The existing damage, stun, cooldowns,
+reach, and planted walk carry forward.
+
 **2026-12-08 — Rebuilt the Farm keeper across all twelve bodies.**
 
 The Farm has a full-height keeper fitted to the well, pumps, generators,

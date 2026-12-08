@@ -1734,6 +1734,7 @@ var World3D = (function () {
   // does not need any of them edited.
   function bodyLift(enemy, radius) {
     if (!enemy) return 0;
+    if (enemy.attackFlight) return enemy.leapHeight();
     var bob = AIR_BOB * Math.sin(boardClock * AIR_BOB_HZ * Math.PI * 2);
     if (enemy.isFlying) return radius * (flightLiftRadii() + bob);
     var hover = enemy.type && enemy.type.hover;
@@ -3284,10 +3285,13 @@ var World3D = (function () {
 
   function dinomechFrame(model, enemy, stride, scale, clock, yaw, lift) {
     var windUp = enemy.windUpAttack;
-    var strike = enemy.attackFlash > 0 && enemy.dinomechStrike;
-    var attack = windUp ? windUp.id : strike;
-    var walking = !attack && (model.walkStride > 0 || enemy.currentSpeedUlps() > 0);
-    var name = attack ? (attack === "rail" ? "Roar" : "Bite") : (walking ? "Walk" : "Idle");
+    var posture = enemy.attackPosture;
+    var shot = posture && posture.spec.mouthBeam;
+    var stomp = (windUp && windUp.airSeconds) ||
+      (enemy.dinomechLanding && enemy.dinomechStrike === "stomp" && enemy.attackFlash > 0);
+    var walking = !shot && !stomp && (model.walkStride > 0 || enemy.currentSpeedUlps() > 0);
+    var name = stomp ? "Jump" : shot ? "Roar" : walking ? "Walk" : "Idle";
+    if (stomp && model.bandNames.indexOf(name) < 0) name = "Idle";
     var index = model.bandNames.indexOf(name);
     if (index < 0) return 0;
     var band = model.bands[index];
@@ -3304,13 +3308,24 @@ var World3D = (function () {
                                   step / band[1], first, next, mix, distance);
       return {first: band[0] + first, next: band[0] + next, mix: mix, plants: plants};
     }
-    if (!attack) return bandFrame(band, clock / model.bandSeconds[index]);
-    // The animation reaches its accent on the simulation's impact step.
-    var accent = 0.5;
-    var phase = windUp
-      ? accent * (1 - enemy.windUpTimer / windUp.windUpSeconds)
-      : accent + (1 - accent) * (1 - enemy.attackFlash);
-    return band[0] + Math.round(Math.max(0, Math.min(1, phase)) * (band[1] - 1));
+    if (!shot && !stomp) return bandFrame(band, clock / model.bandSeconds[index]);
+    var phase = 0;
+    if (stomp) {
+      phase = windUp ? enemy.windUpTimer > windUp.airSeconds
+        ? .40 * (1 - (enemy.windUpTimer - windUp.airSeconds) / (windUp.windUpSeconds - windUp.airSeconds))
+        : .40 + .43 * enemy.leapFlightFraction()
+        : .83 + .17 * (1 - enemy.attackFlash);
+    } else {
+      var beat = posture.phases[posture.index];
+      var beatProgress = 1 - posture.timer / beat.duration;
+      if (beat.name === "windup") phase = .5 * beatProgress;
+      if (beat.name === "strike") phase = .5 + .5 * Math.max(0, (beatProgress - .58) / .42);
+      if (beat.name === "return") phase = 1;
+    }
+    var step = Math.max(0, Math.min(1, phase)) * (band[1] - 1);
+    var first = Math.floor(step);
+    return {first: band[0] + first, next: band[0] + Math.min(first + 1, band[1] - 1),
+      mix: step - first, plants: null};
   }
 
   // The straight-road keys plant a foot in local space. On bends, recover
@@ -4749,6 +4764,7 @@ var World3D = (function () {
       BlubFXSystems.drawDeaths(ctx, state);
     }
     drawEffects(ctx);
+    drawDinomechAttacks(ctx, state);
 
     // The build preview: where the tower would go, and whether it may.
     if (state.buildGhost) {
@@ -5568,6 +5584,11 @@ var World3D = (function () {
       if (kind === "rifleman-hit") { drawBulletHit(ctx, impact, progress); continue; }
       var arcane = kind.indexOf("arcane") === 0;
       var rgb = arcane ? "188,160,255" : "238,184,108";
+      if (kind === "dinomech-landing") {
+        var fade = (1 - progress).toFixed(3);
+        drawGroundRing(ctx, impact.x, impact.y, impact.radius,
+          "rgba(255,182,89," + fade + ")", "rgba(253,88,38," + (.24 * (1 - progress)).toFixed(3) + ")", 4);
+      }
       drawShockwave(ctx, impact.x, impact.y, impact.radius, progress, rgb);
       if (impact.radius > 14) drawDebrisFan(ctx, impact, progress, rgb);
     }
@@ -6503,6 +6524,37 @@ var World3D = (function () {
   // spread stays on the boss's brow as the board turns instead of swinging
   // around the camera. That is the same argument `drawEffects` makes about
   // keeping blasts on the ground plane.
+  function drawDinomechAttacks(ctx, state) {
+    for (var i = 0; i < state.enemies.length; i++) {
+      var e = state.enemies[i];
+      if (e.typeId !== "dinomech" || e.dead) continue;
+      if (e.attackFlight) {
+        var landing = e.positionAt(e.attackFlight.to);
+        var reach = ul(e.windUpAttack.leap.radiusUl);
+        drawGroundRing(ctx, landing.x, landing.y, reach,
+          "rgba(255,154,73,0.65)", "rgba(255,100,35,0.09)", 1.8);
+      }
+      var shot = e.attackBeam;
+      if (!shot || !e.attackPosture || !e.attackPosture.spec.mouthBeam) continue;
+      var head = e.headingVec();
+      var model = GLModels.get(renderer, enemyModel(e));
+      if (!model || !model.mouthSocket) continue;
+      var mouth = model.mouthSocket;
+      var size = model.unitsToPx * e.radiusPx() / 11;
+      var from = camera.worldToScreen(
+        e.pos.x + (head.x * mouth[0] - head.y * mouth[1]) * size,
+        e.pos.y + (head.y * mouth[0] + head.x * mouth[1]) * size,
+        groundHeightAt(e.pos.x, e.pos.y) + mouth[2] * size, null);
+      var hit = project(shot.x, shot.y, 13);
+      if (!from || !hit) continue;
+      beam(ctx, from, hit, "255,69,34", 3.8 * from.scale, Math.sqrt(shot.life), .85);
+      ctx.beginPath();
+      ctx.arc(from.x, from.y, 6 * from.scale, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,191,90," + Math.sqrt(shot.life) + ")";
+      ctx.fill();
+    }
+  }
+
   function drawTyrantGaze(ctx, impact) {
     var rgb = impact.tint || "255,96,72";
     var fade = Math.max(0, Math.min(1, impact.life / impact.maxLife));

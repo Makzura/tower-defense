@@ -1687,6 +1687,9 @@ Enemy.TYPES = {
     // wall you grind, not a wall that also taxes every shot that reaches it.
     attacks: [{
       id: "rail",
+      facesTarget: true,
+      commitsTarget: true,
+      mouthBeam: true,
       windUpSeconds: 1.4,
       intervalSeconds: 14,
       // NO reachUl -- a missing reach is the whole map, the same reading
@@ -1697,6 +1700,7 @@ Enemy.TYPES = {
       stunSeconds: 2.5
     }, {
       id: "stomp",
+      airSeconds: 0.86,
       windUpSeconds: 2,
       intervalSeconds: 14,
       reachUl: 240,                 // how far a tower may be and still be worth
@@ -2002,7 +2006,14 @@ Enemy.prototype.positionAt = function (progress) {
 // rather than path.pointAt, or the enemy would snap onto the centreline and
 // lose its lane.
 Enemy.prototype.refreshPos = function () {
-  this.pos = this.positionAt(this.progress);
+  var flight = this.attackFlight;
+  if (!flight) {
+    this.pos = this.positionAt(this.progress);
+    return;
+  }
+  var t = this.leapFlightFraction();
+  this.pos = {x: flight.origin.x + (flight.landing.x - flight.origin.x) * t,
+              y: flight.origin.y + (flight.landing.y - flight.origin.y) * t};
 };
 
 // Which way this body is FACING, as a unit {x, y} -- distinct from where it
@@ -2030,6 +2041,12 @@ Enemy.prototype.refreshPos = function () {
 // second -- an angle, never converted. See Enemy.ATTACK_TURN_RADIANS_PER_SECOND.
 Enemy.prototype.headingVec = function () {
   if (this.attackPosture) return this.attackPosture.facing;
+  if (this.attackFlight) {
+    var flight = this.attackFlight;
+    var t = this.leapFlightFraction();
+    return Enemy.unitVectorForAngle(flight.headingFrom +
+      Enemy.shortestAngleDelta(flight.headingFrom, flight.headingTo) * t);
+  }
   // A body on the chord faces down the chord, which is CONSTANT -- it is
   // flying one straight line and never turns. Asking the road's tangent would
   // have it banking through bends it is nowhere near.
@@ -2055,7 +2072,7 @@ Enemy.prototype.currentSpeedUlps = function () {
   // Winding up an attack means STANDING STILL. That is what makes a heavy
   // telegraphed attack fair -- the seconds it spends aiming are seconds it is
   // not advancing, so the trade is legible from the board.
-  if (this.windUpTimer > 0) return 0;
+  if (this.windUpTimer > 0 || (this.dinomechStrike === "stomp" && this.dinomechLanding && this.attackFlash > 0)) return 0;
   // Stopped to face, strike and turn back -- see attackPosture. Every phase
   // of it, including the two turns, holds speed at zero; only phase 5 (the
   // posture clearing to null) gives it back.
@@ -2202,7 +2219,7 @@ Enemy.prototype.update = function (dt) {
   // route. Both are 1:1 for everything on the road, which is why this line
   // reads the same as it always did for every body but a Veil Dart.
   this.progress += ul(this.currentSpeedUlps()) * dt * this.routeScale();
-  this.pos = this.positionAt(this.progress);
+  this.refreshPos();
 
   if (this.flash > 0) {
     this.flash = Math.max(0, this.flash - dt * 5);
@@ -3153,6 +3170,7 @@ Enemy.towerAcceptsDisable = function (tower, disable) {
 // disable something that is no longer on the board.
 Enemy.prototype.committedTargetValid = function (spec, tower, towers) {
   if (!tower) return false;
+  if (spec.mouthBeam && tower.isPlayerTotem) return !tower.isDestroyed();
   if (towers.indexOf(tower) === -1) return false;
   if (tower.isDestroyed && tower.isDestroyed()) return false;
   if (tower.isSummon && !tower.enemyTargetable) return false;
@@ -3283,6 +3301,7 @@ Enemy.prototype.attackTowers = function (dt, towers) {
       this.windUpTimer = 0;
       this.windUpAttack = null;
       this.windUpTarget = null;
+      this.attackFlight = null;
     }
     return null;
   }
@@ -3300,6 +3319,11 @@ Enemy.prototype.attackTowers = function (dt, towers) {
   // always the one that was telegraphed.
   if (this.windUpTimer > 0) {
     this.windUpTimer -= dt;
+    if (this.attackFlight && this.windUpTimer > 0) {
+      this.progress = this.attackFlight.from +
+        (this.attackFlight.to - this.attackFlight.from) * this.leapFlightFraction();
+      this.refreshPos();
+    }
     if (this.windUpTimer > 0) return null;
     this.windUpTimer = 0;
     var committed = this.windUpAttack;
@@ -3370,6 +3394,17 @@ Enemy.prototype.attackTowers = function (dt, towers) {
   if (spec.windUpSeconds > 0) {
     this.windUpTimer = spec.windUpSeconds;
     this.windUpAttack = spec;
+    if (spec.airSeconds) {
+      this.dinomechLanding = null;
+      var landing = Math.min(this.path.length, this.progress + ul(spec.leap.distanceUl));
+      var fromHeading = this.path.tangentAt(this.progress);
+      var toHeading = this.path.tangentAt(landing);
+      this.attackFlight = {from: this.progress, to: landing, airSeconds: spec.airSeconds,
+        origin: this.pos, landing: this.positionAt(landing),
+        headingFrom: Math.atan2(fromHeading.y, fromHeading.x),
+        headingTo: Math.atan2(toHeading.y, toHeading.x)};
+
+    }
     // A COMMITTED SPEC ALSO FREEZES ITS TARGET. Everything else re-resolves
     // when the wind-up lands; see `windUpTarget` in the constructor for why
     // the Sapper cannot.
@@ -3443,6 +3478,17 @@ Enemy.prototype.emitEyeBeam = function (spec, tower) {
     "tyrant-blast", { life: eye.blastLife || 0.5 });
 };
 
+// The final 0.86 seconds of the existing wind-up are spent airborne.
+Enemy.prototype.leapFlightFraction = function () {
+  return Math.max(0, Math.min(1, 1 - this.windUpTimer / this.attackFlight.airSeconds));
+};
+
+Enemy.prototype.leapHeight = function () {
+  if (!this.attackFlight || !(this.windUpTimer > 0)) return 0;
+  var t = this.leapFlightFraction();
+  return 4 * t * (1 - t) * ul(48);
+};
+
 // Land an attack that has finished winding up (or had no wind-up).
 Enemy.prototype.resolveAttack = function (spec, towers, committed) {
   if (!spec) return null;
@@ -3459,8 +3505,17 @@ Enemy.prototype.resolveAttack = function (spec, towers, committed) {
     // Clamped at the end of the road. A leap that carries it past the base is
     // a leak, and it is meant to be -- nothing here gets to cheat the one rule
     // every other enemy lives by.
-    this.progress = Math.min(this.path.length, this.progress + ul(spec.leap.distanceUl));
+    this.progress = this.attackFlight ? this.attackFlight.to :
+      Math.min(this.path.length, this.progress + ul(spec.leap.distanceUl));
+    this.attackFlight = null;
     this.refreshPos();
+    if (spec.airSeconds) {
+      this.dinomechLanding = this.pos;
+      if (typeof Effects !== "undefined" && Effects.aoeImpact) {
+        Effects.aoeImpact(this.pos.x, this.pos.y, ul(spec.leap.radiusUl),
+          "dinomech-landing", {life: .65});
+      }
+    }
     this.shockwaveFlash = 1;
     this.lastBlastRadiusUl = spec.leap.radiusUl;
     hits = this.attackCandidates(spec, towers, spec.leap.radiusUl);
@@ -3514,6 +3569,9 @@ Enemy.prototype.resolveAttack = function (spec, towers, committed) {
       : [];
     if (hits.length && !spec.eyeBeam) {
       this.attackBeam = { x: hits[0].tower.x, y: hits[0].tower.y, life: 1 };
+      if (spec.mouthBeam && typeof Effects !== "undefined" && Effects.aoeImpact) {
+        Effects.aoeImpact(hits[0].tower.x, hits[0].tower.y, ul(18), "dinomech-laser-hit", {life: .42});
+      }
     }
     this.lastBlastRadiusUl = 0;
   } else {
@@ -3632,8 +3690,11 @@ Enemy.prototype.beginAttackPosture = function (spec, target, towers) {
     { name: "turn", angleFrom: fromAngle, angleTo: toAngle, duration: turnOutSeconds }
   ];
   if (spec.windUpSeconds > 0) {
+    // The laser's turn uses part of its established warning window.
+    var chargeSeconds = spec.mouthBeam ? Math.max(0, spec.windUpSeconds - turnOutSeconds) :
+      spec.windUpSeconds;
     phases.push({ name: "windup", angleFrom: toAngle, angleTo: toAngle,
-      duration: spec.windUpSeconds });
+      duration: chargeSeconds });
   }
   phases.push({ name: "strike", angleFrom: toAngle, angleTo: toAngle,
     duration: Enemy.ATTACK_STRIKE_SECONDS });
@@ -3641,7 +3702,7 @@ Enemy.prototype.beginAttackPosture = function (spec, target, towers) {
     duration: turnBackSeconds });
 
   this.attackPosture = { spec: spec, phases: phases, index: -1, timer: 0,
-    facing: fromVec };
+    facing: fromVec, target: spec.commitsTarget ? target : null };
   return this.advanceAttackPosture(towers);
 };
 
@@ -3665,7 +3726,7 @@ Enemy.prototype.advanceAttackPosture = function (towers) {
     posture.timer = phase.duration;
     posture.facing = Enemy.unitVectorForAngle(phase.angleFrom);
     if (phase.name === "strike") {
-      hit = this.resolveAttack(posture.spec, towers);
+      hit = this.resolveAttack(posture.spec, towers, posture.target);
     }
   } while (posture.timer <= 0);
   return hit;
@@ -3681,6 +3742,9 @@ Enemy.prototype.tickAttackPosture = function (dt, towers) {
   var posture = this.attackPosture;
   var phase = posture.phases[posture.index];
   posture.timer -= dt;
+  if (posture.spec.mouthBeam && (phase.name === "strike" || phase.name === "return")) {
+    this.attackTimer -= dt;
+  }
 
   if (posture.timer > 0) {
     var doneFraction = 1 - posture.timer / phase.duration;
@@ -4248,6 +4312,7 @@ Enemy.GROUND_LIFT_RADII = 0.48;
 // want it, while how far off the road one apparition drifts is a fact about
 // that apparition.
 Enemy.prototype.visualBodyLift = function () {
+  if (this.attackFlight) return this.radiusPx() * Enemy.GROUND_LIFT_RADII + this.leapHeight();
   var hover = this.type.hover;
   return this.radiusPx() *
     (this.isFlying ? Enemy.FLIGHT_LIFT_RADII
@@ -4415,7 +4480,14 @@ Enemy.prototype.draw = function (ctx, options) {
   // WINDING UP. A ring that closes in on the body as the attack charges, so
   // "it has stopped and something is coming" is legible from across the board
   // and the player can count it down by eye.
-  if (this.windUpTimer > 0 && this.windUpAttack) {
+  if (this.attackFlight) {
+    var target = this.positionAt(this.attackFlight.to);
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, ul(this.windUpAttack.leap.radiusUl), 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,154,73,0.65)";
+    ctx.stroke();
+  } else if (this.windUpTimer > 0 && this.windUpAttack) {
     var charge = 1 - this.windUpTimer / this.windUpAttack.windUpSeconds;  // 0 -> 1
     ctx.beginPath();
     ctx.arc(x, y, radius + 46 * (1 - charge) + 6, 0, Math.PI * 2);
@@ -4428,7 +4500,8 @@ Enemy.prototype.draw = function (ctx, options) {
   // can see that it went for their best tower rather than their nearest.
   if (this.attackBeam) {
     ctx.beginPath();
-    ctx.moveTo(x, y);
+    var aim = this.attackPosture && this.attackPosture.spec.mouthBeam ? this.headingVec() : null;
+    ctx.moveTo(aim ? x + aim.x * radius : x, aim ? bodyY + aim.y * radius : y);
     ctx.lineTo(this.attackBeam.x, this.attackBeam.y);
     ctx.lineWidth = 2 + this.attackBeam.life * 3;
     ctx.strokeStyle = "rgba(255,196,120," + (0.85 * this.attackBeam.life).toFixed(3) + ")";
@@ -4439,7 +4512,9 @@ Enemy.prototype.draw = function (ctx, options) {
   // something the player saw rather than inferred from a tower going quiet.
   if (this.shockwaveFlash > 0 && this.lastBlastRadiusUl) {
     ctx.beginPath();
-    ctx.arc(x, y, ul(this.lastBlastRadiusUl) * (1 - this.shockwaveFlash * 0.55),
+    var landing = this.dinomechLanding;
+    ctx.arc(landing ? landing.x : x, landing ? landing.y : y,
+      ul(this.lastBlastRadiusUl) * (landing ? 1 : 1 - this.shockwaveFlash * 0.55),
       0, Math.PI * 2);
     ctx.lineWidth = 3 + this.shockwaveFlash * 4;
     ctx.strokeStyle = "rgba(255,160,110," + (0.85 * this.shockwaveFlash).toFixed(3) + ")";

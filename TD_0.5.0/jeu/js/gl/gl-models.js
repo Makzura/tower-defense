@@ -56,6 +56,7 @@ var GLModels = (function () {
       actorScale: data.actorScale || 1,
       walkStride: data.walkStride || 0,
       walkFeet: data.walkFeet || [],
+      mouthSocket: data.mouthSocket || null,
       restGround: /^warbringer-/.test(name) && data.frames ? warbringerRestGround(data) : 0,
       triangles: data.triangles || 0,
       // RIGID-GROUP ANIMATION. Geometry is stored once, in the local space of

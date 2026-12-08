@@ -6292,10 +6292,12 @@ gets a wave 41 without one.
 Dinomech draws the Chimera Rex in 3D. `jeu/js/gl/models/enemy-dinomech.js`
 is compiled from the skinned GLB by `dev/tools/glb_to_skinned.py` using Python
 with Pillow. The draw path retains vertex weights across moving joints and shades the posed faces
-with the same flat palette as the other enemies. Walking follows road progress
-and idle follows the board clock. Rail uses Roar and stomp uses Bite, with
-each clip's midpoint aligned to the attack impact. The wreck player runs the
-authored Death clip only when the boss is killed.
+with the same flat palette as the other enemies. Road distance drives the
+planted Walk. The rail turns toward its committed tower, opens the jaw with
+Roar, then resolves the mouth laser, damage and stun in the same step. The
+stomp plays Jump, with an airborne arc during the final 0.86 seconds of its
+two-second wind-up. The landing point defines both the damage check and the
+visible radius. The authored Death clip plays only on the wreck.
 
 **2026-08-27: the owner asked for three more types by name, and for a second
 campaign to put them in** -- a slow standard-bearer that hastens the bodies
@@ -10724,7 +10726,7 @@ no mechanic was moved to match the description.
 | Sapper collisions | resolved in enemy order: the first disable lands, later ones see a dark target, fizzle, and consume their cycles without extending the stun | `windUpTarget`, `committedTargetValid`, `Enemy.towerAcceptsDisable` |
 | Tower suppression | named timed immunities on the tower, keyed by the spec's own string; longest wins; ticked BEFORE the stun check because that check `continue`s | `TowerHealth.suppress / isSuppressed / suppressionRemaining / tickSuppression` |
 | Volatile | **8 HP**, 25 bounty, **×1.5**, size 0.9. Dives onto the nearest tower within **75 u.l.** for **13** and dies of it (`lunge` + `selfDestructs`); any combat death — dive or gunfire — leaves a charge, and 1 s later that is exactly **13** damage once to every living tower within **60 u.l.**, no stun. **The dive reaches further than the blast, and that gap is the point**: a tower can be close enough to be dived at and far enough back to sit outside the explosion, so spacing buys something. A dive pays its bounty like any death; a leak leaves nothing. **Normal only** | `Enemy.TYPES.volatile`, `attack.lunge`, `attack.selfDestructs`, `deathEffect.hazard` |
-| Dinomech | **45 000 HP**, 6000 bounty, ×0.25, size 2.6, banner. NO shield, NO revive, NO phases, NO support, NO spawns — its effective HP is exactly its health. Two attacks it cycles: a board-wide rail (60 + a 2.5 s stun, 14 s, 1.4 s wind-up) at the highest-DPS tower, and a stomp (90, 14 s, 2 s wind-up, 70 u.l. jump into a 140 u.l. landing) with **no stun at all** — it breaks towers where the Tyrant silences them. **Normal only, wave 40.** No mesh: draws as the fallback sphere | `Enemy.TYPES.dinomech` |
+| Dinomech | **45 000 HP**, 6000 bounty, ×0.25, size 2.6, banner. NO shield, NO revive, NO phases, NO support, NO spawns — its effective HP is exactly its health. Two attacks it cycles: a board-wide rail (60 + a 2.5 s stun, 14 s, 1.4 s wind-up) at the highest-DPS tower, and a stomp (90, 14 s, 2 s wind-up, 70 u.l. jump into a 140 u.l. landing) with **no stun at all** — it breaks towers where the Tyrant silences them. **Normal only, wave 40.** Chimera Rex mesh with planted walking, a mouth laser, and a jumping stomp | `Enemy.TYPES.dinomech` |
 | `lunge` / `selfDestructs` | two generic ATTACK-SPEC flags, read off the spec and never off a type id. `lunge` writes the body's `pos` to the tower it is about to hit — the one move in the game that leaves the path, allowed only because `selfDestructs` removes the body in the same step. `selfDestructs` sets `dead` (not `takeDamage`: a self-destruct is not damage, so no shield soaks it, no defense mitigates it, no revive denies it and no tower is credited) and ONLY if the swing connected, so nothing blows up over empty road | `Enemy.prototype.resolveAttack` |
 | Volatiles come LAST | every Volatile group in the campaign starts after every other group in its wave has FINISHED arriving — waves 20 and 26 at 14 s and 20 s, wave 31 at 18 s and 24 s. A campaign-wide rule, not three authored coincidences: a test walks every schedule in `DIFFICULTIES` and fails if any wave's first Volatile leaves before another group's last body does | `NORMAL_WAVES` waves 20/26/31, `tests/content.test.js` *"every Volatile in the campaign is the last thing its wave spawns"* |
 | Hazards | not enemies: their own list, never in `enemies`, cannot hold a wave or the win open, pay nothing, touch towers only (so no charge can chain), cleared by `restartGame()` | `Hazards` in js/systems/hazards.js |
