@@ -26,7 +26,7 @@ CONTROLS = {
     "t4c": (None, ("staff", (0, 0, 0))),
     "t5a": (("handwheel_ring", (.102, 0, 0)), ("handwheel_ring", (-.102, 0, 0))),
     "t5b": (("console_top", (.12, .015, -.10)), ("lever_knob", (0, 0, 0))),
-    "t5c": (("rail_knob_1", (0, 0, 0)), ("staff_shaft", (0, -.22, 0))),
+    "t5c": (("rail_knob_1", (0, .019, 0)), ("staff_shaft", (0, -.22, 0))),
 }
 # Changes of stance are operator-side. All distances use the same metre scale.
 HANDLE_RADII = {
