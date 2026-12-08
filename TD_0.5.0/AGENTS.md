@@ -6289,6 +6289,14 @@ already lives under. **It does NOT generalise**: a twenty-sixth type still needs
 its own ask, a third difficulty still needs its own ask, and neither schedule
 gets a wave 41 without one.
 
+Dinomech draws the Chimera Rex in 3D. `jeu/js/gl/models/enemy-dinomech.js`
+is compiled from the skinned GLB by `dev/tools/glb_to_skinned.py` using Python
+with Pillow. The draw path retains vertex weights across moving joints and shades the posed faces
+with the same flat palette as the other enemies. Walking follows road progress
+and idle follows the board clock. Rail uses Roar and stomp uses Bite, with
+each clip's midpoint aligned to the attack impact. The wreck player runs the
+authored Death clip only when the boss is killed.
+
 **2026-08-27: the owner asked for three more types by name, and for a second
 campaign to put them in** -- a slow standard-bearer that hastens the bodies
 around it, a saboteur that deals no damage and switches a tower off, and a small

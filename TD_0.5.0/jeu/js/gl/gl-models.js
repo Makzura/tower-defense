@@ -108,6 +108,7 @@ var GLModels = (function () {
       // gl-world aims a scanner's eye by rotating its group about this point.
       pivots: data.pivots || null,
       sockets: data.sockets || null,
+      skin: data.skin || null,
       expanded: null,
       gpu: null
     };
@@ -204,6 +205,13 @@ var GLModels = (function () {
     model.positions = arrays.positions;
     // The compact source is dead weight once expanded, and these are the
     // largest objects on the page.
+    if (model.skin) {
+      var skin = model.skin;
+      skin.skinned = new Float32Array(skin.vertices.length);
+      skin.positions = new Float32Array(positions.length);
+      skin.normals = new Float32Array(normals.length);
+      skin.frame = -1;
+    }
     model.raw = null;
     return arrays;
   }
@@ -226,6 +234,57 @@ var GLModels = (function () {
     return model.gpu;
   }
 
+  function poseSkin(renderer, model, frame) {
+    var skin = model.skin;
+    frame = Math.max(0, Math.min(model.frames.length - 1, frame | 0));
+    if (skin.frame === frame) return;
+    var pose = model.frames[frame];
+    var vertices = skin.vertices;
+    var skinned = skin.skinned;
+    for (var v = 0, influence = 0; v < vertices.length; v += 3, influence += 4) {
+      var x = vertices[v], y = vertices[v + 1], z = vertices[v + 2];
+      var dx = 0, dy = 0, dz = 0;
+      for (var i = influence; i < influence + 4; i++) {
+        var weight = skin.weights[i];
+        if (!weight) continue;
+        var k = skin.joints[i] * 12;
+        dx += weight * (pose[k] * x + pose[k + 1] * y + pose[k + 2] * z + pose[k + 3]);
+        dy += weight * (pose[k + 4] * x + pose[k + 5] * y + pose[k + 6] * z + pose[k + 7]);
+        dz += weight * (pose[k + 8] * x + pose[k + 9] * y + pose[k + 10] * z + pose[k + 11]);
+      }
+      skinned[v] = dx;
+      skinned[v + 1] = dy;
+      skinned[v + 2] = dz;
+    }
+
+    var positions = skin.positions;
+    var normals = skin.normals;
+    for (var c = 0; c < skin.indices.length; c++) {
+      var src = skin.indices[c] * 3, dst = c * 3;
+      positions[dst] = skinned[src];
+      positions[dst + 1] = skinned[src + 1];
+      positions[dst + 2] = skinned[src + 2];
+    }
+    // The game lights flat triangles, so use the normal of the deformed face.
+    for (var t = 0; t < positions.length; t += 9) {
+      var ux = positions[t + 3] - positions[t];
+      var uy = positions[t + 4] - positions[t + 1];
+      var uz = positions[t + 5] - positions[t + 2];
+      var vx = positions[t + 6] - positions[t];
+      var vy = positions[t + 7] - positions[t + 1];
+      var vz = positions[t + 8] - positions[t + 2];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      var length = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      for (var n = t; n < t + 9; n += 3) {
+        normals[n] = nx / length;
+        normals[n + 1] = ny / length;
+        normals[n + 2] = nz / length;
+      }
+    }
+    renderer.updateMeshPose(model.gpu, positions, normals);
+    skin.frame = frame;
+  }
+
   // Everything a caller needs to draw one instance, animated or not.
   function get(renderer, name) {
     var model = models[name];
@@ -236,6 +295,7 @@ var GLModels = (function () {
 
   return {
     register: register,
+    poseSkin: poseSkin,
     get: get,
     mesh: mesh,
     has: function (name) { return !!models[name]; },

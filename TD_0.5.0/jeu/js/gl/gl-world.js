@@ -2269,7 +2269,13 @@ var World3D = (function () {
       EnemyWreck.bind({
         project: project, groundAt: groundHeightAt,
         bodyLift: bodyLift, modelOf: enemyModel,
-        tintOf: lanternTint, unitsToPx: GLModels.unitsToPx
+        tintOf: lanternTint, unitsToPx: GLModels.unitsToPx,
+        deathClip: function (name) {
+          if (name !== "enemy-dinomech") return null;
+          var model = GLModels.get(renderer, name);
+          var index = model.bandNames.indexOf("Death");
+          return index >= 0 ? { band: model.bands[index], seconds: model.bandSeconds[index] } : null;
+        }
       });
     }
     return true;
@@ -2887,6 +2893,7 @@ var World3D = (function () {
         var walk = rate
           ? bandFrame(eBand, boardClock * rate)
           : bandFrame(eBand, (e.progress || 0) / stride);
+        if (e.typeId === "dinomech") walk = dinomechFrame(em, e, stride, boardClock);
         // TWO REASONS A BODY LIGHTS UP, and they are lit in this order because
         // only one of them is an event. The lantern is CONTINUOUS -- it is how
         // a Wisp says "no ground tower can touch me" and it is true all its
@@ -3273,6 +3280,25 @@ var World3D = (function () {
       return row;
     }
     return walkBand(m);
+  }
+
+  function dinomechFrame(model, enemy, stride, clock) {
+    var windUp = enemy.windUpAttack;
+    var strike = enemy.attackFlash > 0 && enemy.dinomechStrike;
+    var attack = windUp ? windUp.id : strike;
+    var walking = !attack && enemy.currentSpeedUlps() > 0;
+    var name = attack ? (attack === "rail" ? "Roar" : "Bite") : (walking ? "Walk" : "Idle");
+    var index = model.bandNames.indexOf(name);
+    if (index < 0) return 0;
+    var band = model.bands[index];
+    if (walking) return bandFrame(band, enemy.progress / stride);
+    if (!attack) return bandFrame(band, clock / model.bandSeconds[index]);
+    // The animation reaches its accent on the simulation's impact step.
+    var accent = 0.5;
+    var phase = windUp
+      ? accent * (1 - enemy.windUpTimer / windUp.windUpSeconds)
+      : accent + (1 - accent) * (1 - enemy.attackFlash);
+    return band[0] + Math.round(Math.max(0, Math.min(1, phase)) * (band[1] - 1));
   }
 
   // A drive value -- cycles completed -- reduced into a band. Non-negative by
@@ -3810,6 +3836,13 @@ var World3D = (function () {
       return;
     }
     var size = m.unitsToPx * (scale || 1);
+    if (m.skin) {
+      GLModels.poseSkin(renderer, m, frame);
+      instanceOf(instanceMat, x, y, lift, yaw, size, tilt);
+      renderer.bind(m.gpu);
+      renderer.drawRange(instanceMat, 0, m.gpu.count);
+      return;
+    }
     // WHAT IS BOLTED TO THE MAP DOES NOT TURN WITH THE WEAPON.
     //
     // A5 is a floating cannon on an installed foundation and B5 is a man

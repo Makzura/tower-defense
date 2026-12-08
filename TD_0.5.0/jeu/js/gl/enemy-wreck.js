@@ -146,11 +146,10 @@ var EnemyWreck = (function () {
     var list = state.enemies;
     var i, e, rec;
 
-    // ONLY FLIERS ARE WATCHED. A walker's death already reads correctly and
-    // every record kept is a record that has to be diffed.
+    // Fliers tumble. Dinomech has an authored collapse played from the road.
     for (i = 0; i < list.length; i++) {
       e = list[i];
-      if (!e || !e.isFlying) continue;
+      if (!e || (!e.isFlying && e.typeId !== "dinomech")) continue;
       rec = watch.get(e);
       var radius = e.radiusPx ? e.radiusPx() : 11;
       var heading = (e.path && e.path.tangentAt)
@@ -200,6 +199,17 @@ var EnemyWreck = (function () {
     var model = api.modelOf ? api.modelOf(enemy) : null;
     var radius = rec.radius || 11;
     var scale = radius / 11;
+    var clip = api.deathClip ? api.deathClip(model) : null;
+    if (clip) {
+      wrecks.push({
+        model: model, clip: clip, time: 0,
+        x: rec.x, y: rec.y, z: rec.lift, yaw: rec.yaw, scale: scale,
+        ground: api.groundAt ? api.groundAt(rec.x, rec.y) : 0,
+        roll: 0, pitch: 0, pivotZ: 0, frame: clip.band[0], fade: 1
+      });
+      return;
+    }
+    if (!enemy.isFlying) return;
     var pose = poseOf(model);
     var unit = (api.unitsToPx ? api.unitsToPx(model) : 31.8032) * scale;
     var w = {
@@ -245,7 +255,14 @@ var EnemyWreck = (function () {
     for (i = wrecks.length - 1; i >= 0; i--) {
       w = wrecks[i];
 
-      if (w.phase === "fall") {
+      if (w.clip) {
+        if (typeof frozen !== "undefined" && frozen) continue;
+        w.time += dt;
+        var last = w.clip.band[1] - 1;
+        w.frame = w.clip.band[0] + Math.floor(Math.min(1, w.time / w.clip.seconds) * last);
+        w.fade = Math.max(0, 1 - Math.max(0, w.time - w.clip.seconds - REST_S) / FADE_S);
+        if (!w.fade) wrecks.splice(i, 1);
+      } else if (w.phase === "fall") {
         w.vz -= g * dt;
         w.z += w.vz * dt;
         w.x += w.vx * dt;

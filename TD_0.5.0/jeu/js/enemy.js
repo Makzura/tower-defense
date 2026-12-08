@@ -1670,12 +1670,7 @@ Enemy.TYPES = {
   // to buy. It is paid so the final kill still reads as a kill; it is not a
   // purse anybody can spend.
   //
-  // NO MESH. There is no js/gl/models/enemy-dinomech.js, so `enemyModel` finds
-  // nothing and the 3D board draws it as an untextured sphere at sizeScale 2.6
-  // -- the documented fallback for every unmodelled type. That is a known
-  // visual gap and it is recorded in AGENTS.md rather than hidden here; adding
-  // a body is a modelling job with its own gates, not a side effect of a
-  // schedule change.
+  // The 3D board uses Chimera Rex for the Dinomech's authored clips.
   dinomech: {
     id: "dinomech",
     displayName: "Dinomech",
@@ -3452,6 +3447,7 @@ Enemy.prototype.emitEyeBeam = function (spec, tower) {
 Enemy.prototype.resolveAttack = function (spec, towers, committed) {
   if (!spec) return null;
   this.attackFlash = 1;
+  if (this.typeId === "dinomech") this.dinomechStrike = spec.id;
 
   var hits;
 

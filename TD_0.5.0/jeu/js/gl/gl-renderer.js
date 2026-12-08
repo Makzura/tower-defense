@@ -290,6 +290,14 @@ GLRenderer.prototype.mesh = function (positions, normals, colors, emissive) {
   };
 };
 
+GLRenderer.prototype.updateMeshPose = function (mesh, positions, normals) {
+  var gl = this.gl;
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pos);
+  gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nrm);
+  gl.bufferData(gl.ARRAY_BUFFER, normals, gl.DYNAMIC_DRAW);
+};
+
 GLRenderer.prototype.resize = function () {
   var canvas = this.canvas;
   var dpr = Math.min(window.devicePixelRatio || 1, 2);

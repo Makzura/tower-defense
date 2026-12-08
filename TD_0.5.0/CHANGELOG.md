@@ -13,6 +13,12 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-08 — Gave Dinomech the Chimera Rex body.**
+
+The Normal finale now uses the half-organic, half-cybernetic T. rex. Its gait
+follows the road, its Roar and Bite mark the rail and stomp, and its collapse
+plays on the kill. The authored fight keeps its existing timing and damage.
+
 **2026-12-05 — Rebuilt the nine Rifleman bodies and their animation sets.**
 
 Built new meshes from the current tier briefs in live Blender and authored
