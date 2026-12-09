@@ -462,6 +462,9 @@ var ModelViewer3D = (function () {
       for (var g = 0; g < m.groups.length; g++) {
         var grp = m.groups[g];
         if (!grp.count) continue;
+        // A Summoner's crosspath marks (`mark_*` groups) show only once bought
+        // on a live tower; a preview shows the plain body.
+        if (grp.name && grp.name.indexOf("mark_") === 0) continue;
         var q = pose[g];
         r.drawRange(q ? GLMath.multiply(mGroup, mInstance, q) : mInstance,
           grp.first, grp.count);

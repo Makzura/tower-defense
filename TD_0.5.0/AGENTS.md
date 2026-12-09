@@ -663,6 +663,11 @@ js/gl/tower-preview.js TowerPreview3D: renders a tower's REAL registered model
                      context and hands the 2D HUD a small bitmap, so the build
                      bar, armoury, loadout and codex icons are the same object
                      that lands on the board rather than a hand-drawn glyph
+dev/tools/import_summoner.py compiles the seven rebuilt Summoner bodies
+                     (asset-forge specs/summoner): bands `rest` + `attack`,
+                     crosspath marks as `mark_a1/a2/b1/b2` groups that
+                     gl-world draws only when that upgrade is bought.
+                     summoner_figure.py no longer builds the shipped bodies.
 js/gl/siphon-beam-spec.js Siphon beam profiles, laws and states. The current
                      body importer in dev/tools/import_siphon.py refreshes
                      originFrames from the eleven skeletal BeamOrigin tracks.

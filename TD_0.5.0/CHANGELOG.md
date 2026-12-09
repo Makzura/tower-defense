@@ -13,6 +13,16 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-09 — Rebuilt the Summoner's seven bodies and four marks.**
+
+Every tier is now a 1.80 m human in the newer style, rebuilt from scratch
+with separately generated props (chalk stylus, grimoires, totem, gauntlet,
+visor, spine column). He holds a rest pose and plays his own summoning
+gesture around each arrival, timed from the summon lines' own countdowns.
+The A1/A2/B1/B2 marks are now groups inside the body that follow its limbs
+and draw only once bought; the four separate mark models and the hand-copied
+seat table are gone. Blubs, circles and ceremonies are unchanged.
+
 **2026-12-08 — Rebuilt the eleven Siphon towers.**
 
 Every tier now has a human operator with its own tools, resting stance
