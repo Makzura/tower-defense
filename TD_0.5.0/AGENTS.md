@@ -153,6 +153,11 @@ CANNOT reach is everything bound only to a key, the middle or the right button
 carries a viewport tag and `touch-action: none` on the canvases so a pinch or a
 quick second tap is never a page zoom. Desktop ignores both.
 
+**Publishing to the pages preview:** never point it at `jeu/` itself. Run
+`python3 dev/tools/publish_web.py jeu <folder>` and publish that folder: it is
+the same game with gzip-packed scripts and a loading line, which a remote
+browser needs (see the 2026-12-25 changelog entry).
+
 **Testing anything VISUAL:** the suites cover simulation, not pictures. A
 rendering change is verified by driving the real game in a browser and reading
 the result back — sample the canvas with `getImageData` and compare against the

@@ -62,6 +62,19 @@ The Normal finale now uses the half-organic, half-cybernetic T. rex. Its gait
 follows the road, its Roar and Bite mark the rail and stomp, and its collapse
 plays on the kill. The authored fight keeps its existing timing and damage.
 
+**2026-12-25 — The pages preview loads from another machine.**
+
+Opened through the tailnet from the owner's Mac, the preview stayed an empty
+dark frame. The game was not broken: it is ~71 MB of classic scripts, the pages
+server sends them uncompressed and with no cache validator, and nothing is drawn
+until the last one has run, so a remote browser sat on a blank canvas for half a
+minute or more on every visit. `dev/tools/publish_web.py` now makes the served
+copy: each script gets a gzip twin (71.6 MB down to 11.9 MB), and the HTML pages
+load them through a small loader that unpacks them in the browser, runs them in
+the original order, shows a "Loading the game… n / 12 MB" line, then replays the
+`load` event game.js starts on. At 20 Mbps the title screen arrives in about
+6 s instead of 29 s. `jeu/` itself is unchanged and still opens from disk.
+
 **2026-12-05 — Rebuilt the nine Rifleman bodies and their animation sets.**
 
 Built new meshes from the current tier briefs in live Blender and authored
