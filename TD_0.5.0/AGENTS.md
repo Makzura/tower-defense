@@ -670,7 +670,8 @@ dev/tools/import_summoner.py compiles the seven rebuilt Summoner bodies
                      summoner_figure.py no longer builds the shipped bodies.
 js/gl/siphon-beam-spec.js Siphon beam profiles, laws and states. The current
                      body importer in dev/tools/import_siphon.py refreshes
-                     originFrames from the eleven skeletal BeamOrigin tracks.
+                     originFrames from the eleven skeletal BeamOrigin tracks
+                     (bodies: the Void Monk, asset-forge specs/void-monk).
                      It leaves the beam effects and other settings in place.
                      The 25 entries per tier match the body frame for frame.
                      Both body and origin pickers use the lowercase tier key.

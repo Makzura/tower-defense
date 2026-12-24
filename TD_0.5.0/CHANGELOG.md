@@ -13,6 +13,19 @@ Add an entry here for every change, and fix the rule in `AGENTS.md` in the
 same edit. An entry that records a new invariant without writing it into
 `AGENTS.md` is how the two drift apart.
 
+**2026-12-24 — The Siphon is now the Void Monk, with a scepter.**
+
+All eleven Siphon bodies are replaced by the Void Monk: a barefoot hooded
+monk at 1.80 m who draws the beam with his open right palm and holds a magic
+scepter in his left hand, more ornate every tier (path A turns gold, path B
+crimson with living roots). Built in Blender by Opus 5.6 (plan, scepters)
+and GPT-6.3-Astra (bodies, rig, poses), after a base-tier comparison against
+TRELLIS.2 and the auto-rig (asset-forge out/void-monk). Two review rounds,
+then compiled with dev/tools/import_siphon.py: bands `rest` + `attack`,
+BeamOrigin 4 cm in front of the palm. The beams, the ritual ground effect
+and every mechanic are unchanged. The concept floated above a rune circle;
+the body stands on the tile because every tower's soles sit on the ground.
+
 **2026-12-09 — Rebuilt the Summoner's seven bodies and four marks.**
 
 Every tier is now a 1.80 m human in the newer style, rebuilt from scratch
