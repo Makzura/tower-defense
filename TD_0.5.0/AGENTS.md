@@ -144,6 +144,15 @@ process. No server, no bundler, no install step.
 
 **Test a change:** save the file, press Cmd-R in the browser.
 
+**On a phone:** serve `jeu/` over HTTP (any static server) and open
+`index.html` in landscape. There are no touch handlers and none are needed: a
+tap arrives as mousemove, mousedown, mouseup and click at the finger, so menus,
+the build bar, placement, inspection and the HUD buttons all work. What a phone
+CANNOT reach is everything bound only to a key, the middle or the right button
+— the Escape pause menu, right-click cancel, orbit and pan. `index.html`
+carries a viewport tag and `touch-action: none` on the canvases so a pinch or a
+quick second tap is never a page zoom. Desktop ignores both.
+
 **Testing anything VISUAL:** the suites cover simulation, not pictures. A
 rendering change is verified by driving the real game in a browser and reading
 the result back — sample the canvas with `getImageData` and compare against the

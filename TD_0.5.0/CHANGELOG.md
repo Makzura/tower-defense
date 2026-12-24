@@ -84,6 +84,22 @@ The nine Rifleman bodies are base, T1, T2, A3–A5 and B3–B5. The 27 legal
 upgrade combinations share these nine bodies. Crosspaths reuse the primary
 body. The two recruit meshes belong to a separate unit render path.
 
+**2026-12-05 — The game opens on a phone without zooming.**
+
+Getting the game playable from a phone over the tailnet. Driven in a
+phone-sized landscape browser: every step from the title to a placed tower and
+a running wave works by tapping, because a tap is delivered as the mouse events
+the game already reads. What was in the way was the page, not the game: with no
+viewport tag the phone laid it out 980 px wide and zoomed out, and a pinch or a
+quick double tap zoomed the page instead of reaching the board.
+
+`index.html` gains a viewport tag, and the canvases gain `touch-action: none`
+and no text selection or long-press callout. Nothing in `js/` changed and
+desktop play is unaffected (desktop browsers ignore the tag, and a mouse has no
+touch action). The keys-and-buttons-only controls a phone cannot reach are
+listed under "How to run and test" in `AGENTS.md`; none of them is needed to
+play a run.
+
 **2026-09-01 — An upgrade's row is the change, not both sides of it.**
 
 Owner: in a module's upgrade rows don't show what it changes FROM, only how

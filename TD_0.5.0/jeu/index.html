@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- PHONES (2026-12-05). Without this a phone lays the page out 980 px wide
+     and zooms it out, and a quick second tap on a button zooms the page in.
+     Desktop browsers ignore the tag. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tower Defense v0.5.0</title>
 <style>
   html, body {
@@ -42,6 +46,13 @@
     display: block;
     cursor: crosshair;
     background: #1c1e26;
+    /* A finger on the board is a tap on the game, never a page pinch, scroll
+       or double-tap zoom. Taps still arrive as mouse events and a click, which
+       is all the input code listens for. Mouse play is unaffected. */
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 </style>
 </head>
